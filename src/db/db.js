@@ -1,4 +1,5 @@
 const db = require('mysql2/promise');
+const { usesVercelStorage } = require('./storageMode');
 
 function parseMysqlUri(value) {
   let uri;
@@ -40,7 +41,7 @@ const databaseConfig = {
     ? { rejectUnauthorized: true }
     : undefined,
   waitForConnections: true,
-  connectionLimit: process.env.VERCEL === '1' ? 1 : 5,
+  connectionLimit: usesVercelStorage() ? 1 : 5,
   queueLimit: 0
 };
 const missingConfig = ['host', 'user', 'password', 'database']

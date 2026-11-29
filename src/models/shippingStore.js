@@ -1,5 +1,6 @@
 const fs = require("node:fs/promises");
 const path = require("node:path");
+const { usesVercelStorage } = require("../db/storageMode");
 
 const shippingFile = path.join(__dirname, "..", "data", "shipping.json");
 const shippingBlobPath = "shipping/rates.json";
@@ -45,7 +46,7 @@ async function writeLocalRates(rates){
 }
 
 async function readRates(){
-    if (process.env.VERCEL !== "1"){
+    if (!usesVercelStorage()){
         return readLocalRates();
     }
     const blob = require("@vercel/blob");
@@ -63,7 +64,7 @@ async function readRates(){
 
 async function updateRates(input){
     const rates = normalizeRates(input);
-    if (process.env.VERCEL !== "1"){
+    if (!usesVercelStorage()){
         const operation = writeQueue.then(() => writeLocalRates(rates));
         writeQueue = operation.catch(() => {});
         await operation;

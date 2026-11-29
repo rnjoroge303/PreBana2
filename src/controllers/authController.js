@@ -3,6 +3,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const bcrypt = require("bcryptjs");
 const { clearAuthCookie, issueAuthCookie, verifyRequestUser, verifyLegacyRequestUser } = require("../middleware/auth");
+const { usesVercelStorage } = require("../db/storageMode");
 
 const usersFile = path.join(__dirname, "..", "data", "users.json");
 const bcryptRounds = 12;
@@ -10,7 +11,7 @@ let usersWriteQueue = Promise.resolve();
 let databaseStorePromise;
 
 function usesDatabaseStore(){
-    return process.env.VERCEL === "1"
+    return usesVercelStorage()
         || [
             "DB_HOST",
             "DB_USER",

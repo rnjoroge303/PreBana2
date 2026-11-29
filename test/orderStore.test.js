@@ -64,9 +64,11 @@ test("Vercel order storage persists create, update, and delete operations in MyS
     const previousDatabaseModule = require.cache[databasePath];
     const previousOrderStoreModule = require.cache[orderStorePath];
     const previousVercelValue = process.env.VERCEL;
+    const previousVercelEnvironment = process.env.VERCEL_ENV;
     const pool = createPool();
 
-    process.env.VERCEL = "1";
+    delete process.env.VERCEL;
+    process.env.VERCEL_ENV = "production";
     require.cache[databasePath] = {
         id: databasePath,
         filename: databasePath,
@@ -115,6 +117,11 @@ test("Vercel order storage persists create, update, and delete operations in MyS
             delete process.env.VERCEL;
         } else {
             process.env.VERCEL = previousVercelValue;
+        }
+        if (previousVercelEnvironment === undefined) {
+            delete process.env.VERCEL_ENV;
+        } else {
+            process.env.VERCEL_ENV = previousVercelEnvironment;
         }
     }
 });

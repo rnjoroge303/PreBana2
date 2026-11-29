@@ -3,6 +3,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const productStore = require("../models/productStore");
 const { verifyRequestUser } = require("../middleware/auth");
+const { usesVercelStorage } = require("../db/storageMode");
 
 const dataDirectory = path.join(__dirname, "..", "data");
 const dataFile = path.join(dataDirectory, "data.json");
@@ -15,10 +16,6 @@ const imageExtensions = {
     "image/avif": ".avif"
 };
 let writeQueue = Promise.resolve();
-
-function usesVercelStorage(){
-    return process.env.VERCEL === "1";
-}
 
 function generateProductId(products = []){
     const existingIds = new Set(products.map((product) => product.id));

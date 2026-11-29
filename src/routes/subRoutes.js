@@ -4,6 +4,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const multer = require('multer');
 const productController = require('../controllers/productController');
+const { usesVercelStorage } = require('../db/storageMode');
 const router = express.Router();
 
 const uploadDirectory = path.join(__dirname, '..', '..', 'public', 'uploads', 'products');
@@ -13,7 +14,7 @@ const imageExtensions = {
     'image/webp': '.webp',
     'image/avif': '.avif'
 };
-const isVercelDeployment = process.env.VERCEL === '1';
+const isVercelDeployment = usesVercelStorage();
 const maxUploadBytes = isVercelDeployment ? 4 * 1024 * 1024 : 5 * 1024 * 1024;
 const uploadStorage = isVercelDeployment
     ? multer.memoryStorage()

@@ -11,6 +11,7 @@ test("Vercel product storage migrates the catalog to public Blob and keeps inven
         [blobPath, require.cache[blobPath]]
     ]);
     const previousVercelValue = process.env.VERCEL;
+    const previousVercelEnvironment = process.env.VERCEL_ENV;
     const products = new Map([[
         "PB-TEST-1",
         {
@@ -125,7 +126,8 @@ test("Vercel product storage migrates the catalog to public Blob and keeps inven
         }
     };
 
-    process.env.VERCEL = "1";
+    delete process.env.VERCEL;
+    process.env.VERCEL_ENV = "production";
     require.cache[databasePath] = {
         id: databasePath,
         filename: databasePath,
@@ -194,6 +196,11 @@ test("Vercel product storage migrates the catalog to public Blob and keeps inven
             delete process.env.VERCEL;
         } else {
             process.env.VERCEL = previousVercelValue;
+        }
+        if (previousVercelEnvironment === undefined) {
+            delete process.env.VERCEL_ENV;
+        } else {
+            process.env.VERCEL_ENV = previousVercelEnvironment;
         }
     }
 });

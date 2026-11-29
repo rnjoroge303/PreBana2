@@ -1,14 +1,11 @@
 const crypto = require("node:crypto");
 const fs = require("node:fs/promises");
 const path = require("node:path");
+const { usesVercelStorage } = require("../db/storageMode");
 
 const ordersFile = path.join(__dirname, "..", "data", "orders.json");
 let orderWriteQueue = Promise.resolve();
 let databaseInitialization;
-
-function usesVercelStorage() {
-    return process.env.VERCEL === "1";
-}
 
 function getPool() {
     return require("../db/db");
