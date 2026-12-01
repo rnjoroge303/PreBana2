@@ -7,7 +7,7 @@ const productController = require('../controllers/productController');
 const posController = require('../controllers/posController');
 const authController = require('../controllers/authController');
 const shippingController = require('../controllers/shippingController');
-const { requireRole } = require('../middleware/auth');
+const { requirePermission, requireRole } = require('../middleware/auth');
 const subRoutes = require('./subRoutes');
 const router = express.Router()
 
@@ -114,9 +114,9 @@ router.post('/orders/:id/mpesa-confirmation', requireRole('client'), async (req,
 });
 router.get('/store', productController.showStore);
 router.get('/admin', requireRole(['admin', 'staff']), adminController.showDashboard);
-router.post('/admin/pos/sales', requireRole(['admin', 'staff']), posController.createSale);
-router.get('/admin/pos/sales/:id/status', requireRole(['admin', 'staff']), posController.getSalePaymentStatus);
-router.get('/admin/pos/sales/:id/receipt', requireRole(['admin', 'staff']), async (req, res, next) => {
+router.post('/admin/pos/sales', requireRole(['admin', 'staff']), requirePermission('pos'), posController.createSale);
+router.get('/admin/pos/sales/:id/status', requireRole(['admin', 'staff']), requirePermission('pos'), posController.getSalePaymentStatus);
+router.get('/admin/pos/sales/:id/receipt', requireRole(['admin', 'staff']), requirePermission('pos'), async (req, res, next) => {
     try {
         const order = await checkoutController.getOrderById(req.params.id);
         if (!order || order.salesChannel !== 'physical') {
@@ -135,7 +135,7 @@ router.get('/admin/pos/sales/:id/receipt', requireRole(['admin', 'staff']), asyn
         return next(error);
     }
 });
-router.get('/admin/pos/sales/:id/receipt.pdf', requireRole(['admin', 'staff']), async (req, res, next) => {
+router.get('/admin/pos/sales/:id/receipt.pdf', requireRole(['admin', 'staff']), requirePermission('pos'), async (req, res, next) => {
     try {
         const order = await checkoutController.getOrderById(req.params.id);
         if (!order || order.salesChannel !== 'physical') {
@@ -156,8 +156,8 @@ router.get('/admin/pos/sales/:id/receipt.pdf', requireRole(['admin', 'staff']), 
         return next(error);
     }
 });
-router.get('/admin/reports/daily', requireRole(['admin', 'staff']), posController.getDailySalesReport);
-router.get('/admin/reports/daily/pdf', requireRole(['admin', 'staff']), posController.downloadDailySalesReportPdf);
+router.get('/admin/reports/daily', requireRole(['admin', 'staff']), requirePermission('reports'), posController.getDailySalesReport);
+router.get('/admin/reports/daily/pdf', requireRole(['admin', 'staff']), requirePermission('reports'), posController.downloadDailySalesReportPdf);
 router.get('/admin/staff', requireRole('admin'), async (req, res, next) => {
     try {
         return res.json({ staff: await authController.listStaffUsers() });
@@ -166,6 +166,7 @@ router.get('/admin/staff', requireRole('admin'), async (req, res, next) => {
     }
 });
 router.post('/admin/staff', requireRole('admin'), authController.createStaffAccount);
+router.put('/admin/staff/:id/permissions', requireRole('admin'), authController.updateStaffPermissions);
 router.get('/admin/shipping', requireRole('admin'), shippingController.listShippingRates);
 router.put('/admin/shipping', requireRole('admin'), shippingController.updateShippingRates);
 router.get('/admin/orders/payment-status', requireRole('admin'), async (req, res, next) => {
@@ -258,7 +259,7 @@ router.delete('/admin/orders/:id', requireRole('admin'), async (req, res, next) 
         return next(error);
     }
 });
-router.use('/admin', requireRole('admin'), subRoutes);
+router.use('/admin', requireRole(['admin', 'staff']), subRoutes);
 
 
 module.exports = router;

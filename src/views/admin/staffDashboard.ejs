@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#ad5b78">
-    <title>PreBana Staff | Point of sale</title>
+    <title>PreBana Staff | Workspace</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&amp;family=Manrope:wght@500;600;700;800&amp;display=swap" rel="stylesheet">
@@ -18,8 +18,15 @@
             </a>
             <p class="navCaption">STAFF WORKSPACE</p>
             <nav class="adminNav" aria-label="Staff navigation">
-                <a class="adminNavLink" href="#pos" data-staff-panel="pos" aria-current="page"><span>Point of sale</span></a>
-                <a class="adminNavLink" href="#reports" data-staff-panel="reports"><span>Daily sales</span></a>
+                <% if (operator.permissions.includes("pos")) { %>
+                    <a class="adminNavLink" href="#pos" data-staff-panel="pos"><span>Point of sale</span></a>
+                <% } %>
+                <% if (operator.permissions.includes("reports")) { %>
+                    <a class="adminNavLink" href="#reports" data-staff-panel="reports"><span>Daily sales</span></a>
+                <% } %>
+                <% if (operator.permissions.includes("products_view")) { %>
+                    <a class="adminNavLink" href="#products" data-staff-panel="products"><span>Products</span></a>
+                <% } %>
             </nav>
             <div class="sidebarBottom">
                 <a class="storeLink" href="/pre/store" target="_blank" rel="noreferrer">View storefront <span aria-hidden="true">↗</span></a>
@@ -33,25 +40,114 @@
                 <div class="topbarMeta"><span class="dateLabel" id="staffTodayLabel"></span><span class="topbarDivider"></span><span class="liveDot"></span><span>Live store</span></div>
             </header>
             <div class="adminContent">
-                <div class="pageHeading"><div><p class="pageEyebrow">PREBANA COSMETICS</p><h1 id="staffViewTitle">Point of sale</h1></div></div>
-                <section class="staffPanel" id="staffPosPanel"><%- include("includes/pos") %></section>
-                <section class="staffPanel" id="staffReportsPanel" hidden><%- include("includes/dailySales") %></section>
+                <div class="pageHeading"><div><p class="pageEyebrow">PREBANA COSMETICS</p><h1 id="staffViewTitle">Staff workspace</h1></div></div>
+                <% if (operator.permissions.includes("pos")) { %>
+                    <section class="staffPanel" id="staffPosPanel"><%- include("includes/pos") %></section>
+                <% } %>
+                <% if (operator.permissions.includes("reports")) { %>
+                    <section class="staffPanel" id="staffReportsPanel" hidden><%- include("includes/dailySales") %></section>
+                <% } %>
+                <% if (operator.permissions.includes("products_view")) { %>
+                    <section class="staffPanel" id="staffProductsPanel" hidden>
+                        <div class="panelIntro">
+                            <div><p class="panelEyebrow">CATALOG</p><h2>Products</h2><p class="panelDescription">View and manage the product catalog based on your permissions.</p></div>
+                            <% if (operator.permissions.includes("products_add")) { %>
+                                <button class="primaryAction" id="staffAddProduct" type="button">Add product</button>
+                            <% } %>
+                        </div>
+                        <p class="formFeedback" id="staffProductFeedback" role="status" aria-live="polite"></p>
+                        <% if (operator.permissions.includes("products_add") || operator.permissions.includes("products_edit")) { %>
+                            <form class="adminCard staffProductForm" id="staffProductForm" hidden enctype="multipart/form-data">
+                                <input type="hidden" name="productId">
+                                <div class="formTwoCol">
+                                    <label class="fieldLabel">Product name
+                                        <input class="formControl" name="name" maxlength="80" required>
+                                    </label>
+                                    <label class="fieldLabel">Category
+                                        <select class="formControl" name="category" required>
+                                            <option value="">Choose a category</option>
+                                            <option value="featured">Featured</option><option value="hair">Hair care</option>
+                                            <option value="face">Face care</option><option value="body">Body care</option>
+                                            <option value="baby">Baby care</option><option value="nails">Nails</option>
+                                            <option value="mens">Men's care</option>
+                                        </select>
+                                    </label>
+                                    <label class="fieldLabel">Price (KSh)
+                                        <input class="formControl" name="price" type="number" min="1" step="1" required>
+                                    </label>
+                                    <label class="fieldLabel">Available stock
+                                        <input class="formControl" name="stock" type="number" min="0" step="1" value="0" required>
+                                    </label>
+                                </div>
+                                <label class="fieldLabel">Description
+                                    <textarea class="formControl formTextarea" name="description" rows="3" maxlength="240" required></textarea>
+                                </label>
+                                <label class="fieldLabel">Image URLs (one per line)
+                                    <textarea class="formControl formTextarea" name="imageUrls" rows="3" placeholder="https://example.com/product.jpg"></textarea>
+                                </label>
+                                <label class="fieldLabel">Upload product images
+                                    <input class="formControl" name="images" type="file" accept="image/jpeg,image/png,image/webp,image/avif" multiple>
+                                </label>
+                                <div class="formActions">
+                                    <button class="secondaryAction" id="staffCancelProduct" type="button">Cancel</button>
+                                    <button class="primaryAction" type="submit">Save product</button>
+                                </div>
+                            </form>
+                        <% } %>
+                        <div class="adminCard tableCard">
+                            <div class="tableScroll">
+                                <table class="dataTable">
+                                    <thead><tr><th>Product</th><th>Category</th><th>Price</th><th>Stock</th><% if (operator.permissions.includes("products_edit")) { %><th>Actions</th><% } %></tr></thead>
+                                    <tbody id="staffProductRows">
+                                        <% products.forEach((product) => { %>
+                                            <tr>
+                                                <td><strong><%= product.name %></strong><small><%= product.id %></small></td>
+                                                <td><%= product.category %></td>
+                                                <td>KSh <%= Number(product.price).toLocaleString("en-KE") %></td>
+                                                <td><%= product.stock %></td>
+                                                <% if (operator.permissions.includes("products_edit")) { %>
+                                                    <td><button class="rowAction" type="button" data-staff-edit-product data-product="<%= JSON.stringify(product) %>">Edit</button></td>
+                                                <% } %>
+                                            </tr>
+                                        <% }); %>
+                                        <% if (!products.length) { %>
+                                            <tr><td colspan="<%= operator.permissions.includes("products_edit") ? 5 : 4 %>">No products in the catalog yet.</td></tr>
+                                        <% } %>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </section>
+                <% } %>
+                <% if (!operator.permissions.length) { %>
+                    <section class="adminCard staffNoPermissions"><h2>No workspace permissions assigned</h2><p>Ask an administrator to grant access to the tools you need.</p></section>
+                <% } %>
             </div>
         </main>
     </div>
     <script>
-        const staffPanelTitles = { pos: "Point of sale", reports: "Daily sales" };
+        const staffPanelTitles = {};
+        <% if (operator.permissions.includes("pos")) { %>staffPanelTitles.pos = "Point of sale";<% } %>
+        <% if (operator.permissions.includes("reports")) { %>staffPanelTitles.reports = "Daily sales";<% } %>
+        <% if (operator.permissions.includes("products_view")) { %>staffPanelTitles.products = "Products";<% } %>
         const staffLinks = document.querySelectorAll("[data-staff-panel]");
-        const staffPanels = { pos: document.getElementById("staffPosPanel"), reports: document.getElementById("staffReportsPanel") };
+        const staffPanels = {
+            pos: document.getElementById("staffPosPanel"),
+            reports: document.getElementById("staffReportsPanel"),
+            products: document.getElementById("staffProductsPanel")
+        };
         function showStaffPanel(){
-            const active = staffPanelTitles[window.location.hash.slice(1)] ? window.location.hash.slice(1) : "pos";
-            Object.entries(staffPanels).forEach(([name, panel]) => { panel.hidden = name !== active; });
+            const requested = window.location.hash.slice(1);
+            const active = staffPanelTitles[requested] ? requested : Object.keys(staffPanelTitles)[0];
+            Object.entries(staffPanels).forEach(([name, panel]) => {
+                if (panel) panel.hidden = name !== active;
+            });
             staffLinks.forEach((link) => {
                 if (link.dataset.staffPanel === active) link.setAttribute("aria-current", "page");
                 else link.removeAttribute("aria-current");
             });
-            document.getElementById("staffViewTitle").textContent = staffPanelTitles[active];
-            document.getElementById("staffBreadcrumb").textContent = staffPanelTitles[active];
+            document.getElementById("staffViewTitle").textContent = staffPanelTitles[active] || "Staff workspace";
+            document.getElementById("staffBreadcrumb").textContent = staffPanelTitles[active] || "Staff workspace";
         }
         document.getElementById("staffTodayLabel").textContent = new Intl.DateTimeFormat("en-KE", {
             weekday: "short", day: "numeric", month: "short", year: "numeric"
@@ -59,6 +155,73 @@
         staffLinks.forEach((link) => link.addEventListener("click", () => window.setTimeout(showStaffPanel)));
         window.addEventListener("hashchange", showStaffPanel);
         showStaffPanel();
+
+        const productForm = document.getElementById("staffProductForm");
+        if (productForm) {
+            const productRows = document.getElementById("staffProductRows");
+            const feedback = document.getElementById("staffProductFeedback");
+            let editingProductId = null;
+            const addButton = document.getElementById("staffAddProduct");
+
+            function openProductForm(product = null){
+                productForm.reset();
+                editingProductId = product?.id || null;
+                productForm.elements.productId.value = editingProductId || "";
+                if (product) {
+                    productForm.elements.name.value = product.name;
+                    productForm.elements.category.value = product.category;
+                    productForm.elements.price.value = product.price;
+                    productForm.elements.stock.value = product.stock;
+                    productForm.elements.description.value = product.description || "";
+                    productForm.elements.imageUrls.value = (product.images || [])
+                        .map((image) => typeof image === "string" ? image : image.url)
+                        .join("\n");
+                }
+                productForm.hidden = false;
+                productForm.scrollIntoView({ behavior: "smooth", block: "start" });
+            }
+
+            if (addButton) addButton.addEventListener("click", () => openProductForm());
+            if (productRows) productRows.addEventListener("click", (event) => {
+                const editButton = event.target.closest("[data-staff-edit-product]");
+                if (editButton) openProductForm(JSON.parse(editButton.dataset.product));
+            });
+            document.getElementById("staffCancelProduct").addEventListener("click", () => {
+                productForm.hidden = true;
+                productForm.reset();
+                editingProductId = null;
+            });
+            productForm.addEventListener("submit", async (event) => {
+                event.preventDefault();
+                const formData = new FormData(productForm);
+                const urls = productForm.elements.imageUrls.value.split(/\r?\n/).map((url) => url.trim()).filter(Boolean);
+                formData.delete("imageUrls");
+                urls.forEach((url) => formData.append("imageUrls", url));
+                const productId = editingProductId;
+                const url = productId
+                    ? `/pre/admin/products/${encodeURIComponent(productId)}`
+                    : "/pre/admin/products";
+                const button = productForm.querySelector('[type="submit"]');
+                button.disabled = true;
+                feedback.textContent = productId ? "Updating product..." : "Adding product...";
+                feedback.classList.remove("formFeedbackError");
+                try {
+                    const response = await fetch(url, {
+                        method: productId ? "PUT" : "POST",
+                        body: formData
+                    });
+                    const result = await response.json();
+                    if (!response.ok) throw new Error(result.error || "Could not save product.");
+                    feedback.textContent = `${result.product.name} was ${productId ? "updated" : "added"}.`;
+                    window.setTimeout(() => window.location.reload(), 500);
+                } catch (error) {
+                    feedback.textContent = error.message;
+                    feedback.classList.add("formFeedbackError");
+                } finally {
+                    button.disabled = false;
+                }
+            });
+        }
     </script>
 </body>
 </html>

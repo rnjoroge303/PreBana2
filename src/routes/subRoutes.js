@@ -4,6 +4,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const multer = require('multer');
 const productController = require('../controllers/productController');
+const { requirePermission, requireRole } = require('../middleware/auth');
 const { usesVercelStorage } = require('../db/storageMode');
 const router = express.Router();
 
@@ -62,8 +63,8 @@ function handleProductUpload(req, res, next){
     });
 }
 
-router.post('/products', handleProductUpload, productController.createProduct);
-router.put('/products/:id', handleProductUpload, productController.updateProduct);
-router.delete('/products/:id', productController.deleteProduct);
+router.post('/products', requirePermission('products_add'), handleProductUpload, productController.createProduct);
+router.put('/products/:id', requirePermission('products_edit'), handleProductUpload, productController.updateProduct);
+router.delete('/products/:id', requireRole('admin'), productController.deleteProduct);
 
 module.exports = router;

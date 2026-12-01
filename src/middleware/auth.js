@@ -1,5 +1,6 @@
 const crypto = require("node:crypto");
 const jwt = require("jsonwebtoken");
+const { STAFF_PERMISSION_OPTIONS } = require("../services/staffPermissions");
 
 const legacyTokenCookieName = "prebana_token";
 const tokenCookieNames = {
@@ -119,9 +120,36 @@ function requireRole(requiredRole) {
     };
 }
 
+function requirePermission(permission) {
+    if (!STAFF_PERMISSION_OPTIONS.some((option) => option.id === permission)) {
+        throw new Error(`Unknown staff permission: ${permission}`);
+    }
+
+    return async (req, res, next) => {
+        if (req.authUser?.role === "admin") {
+            return next();
+        }
+        if (req.authUser?.role !== "staff") {
+            return res.status(403).json({ error: "You do not have permission to do that." });
+        }
+        try {
+            const permissions = await require("../controllers/authController").getStaffPermissions(req.authUser.id);
+            req.authUser.permissions = permissions;
+            res.locals.authUser = req.authUser;
+            if (!permissions.includes(permission)) {
+                return res.status(403).json({ error: "You do not have permission to do that." });
+            }
+            return next();
+        } catch (error) {
+            return next(error);
+        }
+    };
+}
+
 module.exports = {
     clearAuthCookie,
     issueAuthCookie,
+    requirePermission,
     requireRole,
     verifyRequestUser,
     verifyLegacyRequestUser

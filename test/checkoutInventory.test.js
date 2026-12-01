@@ -5,10 +5,12 @@ test("checkout keeps stock unchanged until payment is confirmed and deducts once
     const checkoutPath = require.resolve("../src/controllers/checkoutController");
     const productPath = require.resolve("../src/controllers/productController");
     const orderStorePath = require.resolve("../src/models/orderStore");
+    const shippingStorePath = require.resolve("../src/models/shippingStore");
     const previousModules = new Map([
         [checkoutPath, require.cache[checkoutPath]],
         [productPath, require.cache[productPath]],
-        [orderStorePath, require.cache[orderStorePath]]
+        [orderStorePath, require.cache[orderStorePath]],
+        [shippingStorePath, require.cache[shippingStorePath]]
     ]);
     const products = [{ id: "PB-TEST-1", name: "Test lotion", price: 10, stock: 5 }];
     const orders = new Map();
@@ -86,6 +88,17 @@ test("checkout keeps stock unchanged until payment is confirmed and deducts once
         loaded: true,
         exports: orderStore
     };
+    require.cache[shippingStorePath] = {
+        id: shippingStorePath,
+        filename: shippingStorePath,
+        loaded: true,
+        exports: {
+            COUNTIES: ["Nairobi"],
+            async readRates() {
+                return { Nairobi: 200 };
+            }
+        }
+    };
     delete require.cache[checkoutPath];
 
     try {
@@ -154,6 +167,7 @@ test("checkout keeps stock unchanged until payment is confirmed and deducts once
         delete require.cache[checkoutPath];
         delete require.cache[productPath];
         delete require.cache[orderStorePath];
+        delete require.cache[shippingStorePath];
         for (const [modulePath, cachedModule] of previousModules) {
             if (cachedModule) {
                 require.cache[modulePath] = cachedModule;

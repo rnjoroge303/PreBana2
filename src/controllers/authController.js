@@ -1,29 +1,14 @@
 const crypto = require("node:crypto");
-const fs = require("node:fs/promises");
-const path = require("node:path");
 const bcrypt = require("bcryptjs");
 const { clearAuthCookie, issueAuthCookie, verifyRequestUser, verifyLegacyRequestUser } = require("../middleware/auth");
-const { usesVercelStorage } = require("../db/storageMode");
+const {
+    DEFAULT_STAFF_PERMISSIONS,
+    parseStaffPermissions,
+    validateStaffPermissions
+} = require("../services/staffPermissions");
 
-const usersFile = path.join(__dirname, "..", "data", "users.json");
 const bcryptRounds = 12;
-let usersWriteQueue = Promise.resolve();
 let databaseStorePromise;
-
-function usesDatabaseStore(){
-    return usesVercelStorage()
-        || [
-            "DB_HOST",
-            "DB_USER",
-            "DB_PASSWORD",
-            "DB_NAME",
-            "MYSQL_ADDON_HOST",
-            "MYSQL_ADDON_USER",
-            "MYSQL_ADDON_PASSWORD",
-            "MYSQL_ADDON_DB",
-            "MYSQL_ADDON_URI"
-        ].some((key) => Boolean(process.env[key]));
-}
 
 function normalizeRole(value){
     const role = String(value || "").trim().toLowerCase();
@@ -50,19 +35,6 @@ function getAdminBootstrapConfig(){
     return { email, password };
 }
 
-async function readRawUsers(){
-    try{
-        const contents = await fs.readFile(usersFile, "utf8");
-        const data = JSON.parse(contents);
-        return Array.isArray(data.users) ? data.users : [];
-    } catch(error){
-        if (error.code === "ENOENT"){
-            return [];
-        }
-        throw error;
-    }
-}
-
 async function getDatabasePool(){
     if (!databaseStorePromise){
         databaseStorePromise = (async () => {
@@ -74,38 +46,26 @@ async function getDatabasePool(){
                     role VARCHAR(16) NOT NULL,
                     password_hash VARCHAR(255) NOT NULL,
                     created_at DATETIME NOT NULL,
+                    permissions JSON NULL,
                     UNIQUE KEY uq_prebana_users_email (email)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
             `);
 
-            const entries = await readRawUsers();
-            for (const entry of entries){
-                const email = normalizeEmail(entry.email || entry.Email);
-                const role = normalizeRole(entry.role || entry.Role);
-                let passwordHash = entry.passwordHash;
-                const legacyPassword = entry.Password || entry.password;
-
-                if (!passwordHash && typeof legacyPassword === "string"){
-                    passwordHash = await bcrypt.hash(legacyPassword, bcryptRounds);
+            const [permissionColumns] = await pool.query(
+                "SHOW COLUMNS FROM prebana_users LIKE 'permissions'"
+            );
+            if (!permissionColumns.length) {
+                try {
+                    await pool.query("ALTER TABLE prebana_users ADD COLUMN permissions JSON NULL");
+                } catch (error) {
+                    if (error.code !== "ER_DUP_FIELDNAME") {
+                        throw error;
+                    }
                 }
-                if (!email || !isValidEmail(email) || !role || !passwordHash){
-                    continue;
-                }
-
-                const createdAt = new Date(entry.createdAt || Date.now());
-                await pool.execute(
-                    `INSERT INTO prebana_users (id, email, role, password_hash, created_at)
-                     VALUES (?, ?, ?, ?, ?)
-                     ON DUPLICATE KEY UPDATE id = id`,
-                    [
-                        String(entry.id || crypto.randomUUID()),
-                        email,
-                        role,
-                        passwordHash,
-                        Number.isNaN(createdAt.getTime()) ? new Date() : createdAt
-                    ]
-                );
             }
+            await pool.execute(
+                "UPDATE prebana_users SET permissions = JSON_ARRAY() WHERE role = 'staff' AND permissions IS NULL"
+            );
             await provisionDatabaseAdmin(pool);
             return pool;
         })().catch((error) => {
@@ -151,65 +111,44 @@ async function provisionDatabaseAdmin(pool){
     }
 }
 
-async function provisionFileAdmin(){
-    const bootstrap = getAdminBootstrapConfig();
-    if (!bootstrap){
-        return;
-    }
-    const result = await updateUsers(async (users) => {
-        const existing = users.find((user) => user.email === bootstrap.email);
-        if (existing){
-            if (existing.role !== "admin"){
-                throw new Error("ADMIN_EMAIL is already registered as a non-admin user.");
-            }
-            return { skipWrite: true };
-        }
-        const passwordHash = await bcrypt.hash(bootstrap.password, bcryptRounds);
-        const user = {
-            id: crypto.randomUUID(),
-            email: bootstrap.email,
-            role: "admin",
-            passwordHash,
-            createdAt: new Date().toISOString()
-        };
-        users.push(user);
-        return { user };
-    });
-    return result.user;
+async function readUsers(){
+    const pool = await getDatabasePool();
+    const [users] = await pool.execute(
+        "SELECT id, email, role, password_hash AS passwordHash, created_at AS createdAt, permissions FROM prebana_users"
+    );
+    return users.map((user) => ({
+        id: user.id,
+        email: normalizeEmail(user.email),
+        role: normalizeRole(user.role),
+        passwordHash: user.passwordHash,
+        createdAt: new Date(user.createdAt || Date.now()).toISOString(),
+        permissions: user.role === "staff" ? parseStaffPermissions(user.permissions) : []
+    })).filter((user) => user.id && user.email && user.role && user.passwordHash);
 }
 
-async function readUsers(){
-    if (usesDatabaseStore()){
-        const pool = await getDatabasePool();
-        const [users] = await pool.execute(
-            "SELECT id, email, role, password_hash AS passwordHash, created_at AS createdAt FROM prebana_users"
-        );
-        return users.map((user) => ({
-            id: user.id,
-            email: normalizeEmail(user.email),
-            role: normalizeRole(user.role),
-            passwordHash: user.passwordHash,
-            createdAt: new Date(user.createdAt || Date.now()).toISOString()
-        })).filter((user) => user.id && user.email && user.role && user.passwordHash);
-    }
-
-    const entries = await readRawUsers();
-    return entries.map((entry) => ({
-        id: entry.id,
-        email: normalizeEmail(entry.email || entry.Email),
-        role: normalizeRole(entry.role || entry.Role),
-        passwordHash: entry.passwordHash,
-        createdAt: entry.createdAt || new Date().toISOString()
-    })).filter((user) => user.id && user.email && user.role && user.passwordHash);
+async function getStaffPermissions(userId){
+    const pool = await getDatabasePool();
+    const [rows] = await pool.execute(
+        "SELECT permissions FROM prebana_users WHERE id = ? AND role = 'staff'",
+        [String(userId)]
+    );
+    return parseStaffPermissions(rows[0]?.permissions);
 }
 
 async function createDatabaseUser(user){
     const pool = await getDatabasePool();
     try{
         await pool.execute(
-            `INSERT INTO prebana_users (id, email, role, password_hash, created_at)
-             VALUES (?, ?, ?, ?, ?)`,
-            [user.id, user.email, user.role, user.passwordHash, new Date(user.createdAt)]
+            `INSERT INTO prebana_users (id, email, role, password_hash, created_at, permissions)
+             VALUES (?, ?, ?, ?, ?, ?)`,
+            [
+                user.id,
+                user.email,
+                user.role,
+                user.passwordHash,
+                new Date(user.createdAt),
+                user.role === "staff" ? JSON.stringify(user.permissions) : null
+            ]
         );
         return { user };
     } catch(error){
@@ -220,59 +159,8 @@ async function createDatabaseUser(user){
     }
 }
 
-async function writeUsers(users){
-    await fs.mkdir(path.dirname(usersFile), { recursive: true });
-    const temporaryFile = `${usersFile}.${crypto.randomUUID()}.tmp`;
-    await fs.writeFile(temporaryFile, JSON.stringify({ users }, null, 2), "utf8");
-    await fs.rename(temporaryFile, usersFile);
-}
-
-function updateUsers(change){
-    const operation = usersWriteQueue.then(async () => {
-        const users = await readUsers();
-        const result = await change(users);
-        if (!result.skipWrite){
-            await writeUsers(users);
-        }
-        return result;
-    });
-    usersWriteQueue = operation.catch(() => {});
-    return operation;
-}
-
 async function initializeUserStore(){
-    if (usesDatabaseStore()){
-        await getDatabasePool();
-        return;
-    }
-
-    const originalEntries = await readRawUsers();
-    const users = [];
-    for (const entry of originalEntries){
-        const role = normalizeRole(entry.role || entry.Role);
-        const email = normalizeEmail(entry.email || entry.Email);
-        let passwordHash = entry.passwordHash;
-        const legacyPassword = entry.Password || entry.password;
-
-        if (!passwordHash && typeof legacyPassword === "string"){
-            passwordHash = await bcrypt.hash(legacyPassword, bcryptRounds);
-        }
-        if (!role || !isValidEmail(email) || !passwordHash){
-            continue;
-        }
-        users.push({
-            id: entry.id || crypto.randomUUID(),
-            email,
-            role,
-            passwordHash,
-            createdAt: entry.createdAt || new Date().toISOString()
-        });
-    }
-
-    if (JSON.stringify(originalEntries) !== JSON.stringify(users)){
-        await writeUsers(users);
-    }
-    await provisionFileAdmin();
+    await getDatabasePool();
 }
 
 function landingForRole(role){
@@ -311,29 +199,22 @@ async function login(req, res, role){
     return res.redirect(getPostAuthPath(user.role, req.body.next));
 }
 
-async function createUserAccount(email, password, role){
+async function createUserAccount(email, password, role, permissions = []){
     const user = {
         id: crypto.randomUUID(),
         email,
         role,
         passwordHash: await bcrypt.hash(password, bcryptRounds),
-        createdAt: new Date().toISOString()
+        createdAt: new Date().toISOString(),
+        permissions
     };
-    return usesDatabaseStore()
-        ? createDatabaseUser(user)
-        : updateUsers((users) => {
-            if (users.some((entry) => entry.email === email)){
-                return { duplicate: true, skipWrite: true };
-            }
-            users.push(user);
-            return { user };
-        });
+    return createDatabaseUser(user);
 }
 
 async function listStaffUsers(){
     return (await readUsers())
         .filter((user) => user.role === "staff")
-        .map(({ id, email, createdAt }) => ({ id, email, createdAt }));
+        .map(({ id, email, createdAt, permissions }) => ({ id, email, createdAt, permissions }));
 }
 
 async function createStaffAccount(req, res, next){
@@ -350,7 +231,14 @@ async function createStaffAccount(req, res, next){
         if (password !== confirmPassword){
             return res.status(400).json({ error: "The passwords do not match." });
         }
-        const result = await createUserAccount(email, password, "staff");
+        const submittedPermissions = req.body?.permissions === undefined
+            ? DEFAULT_STAFF_PERMISSIONS
+            : req.body.permissions;
+        const permissionResult = validateStaffPermissions(submittedPermissions);
+        if (permissionResult.error){
+            return res.status(400).json({ error: permissionResult.error });
+        }
+        const result = await createUserAccount(email, password, "staff", permissionResult.permissions);
         if (result.duplicate){
             return res.status(409).json({ error: "An account with that email already exists." });
         }
@@ -358,7 +246,37 @@ async function createStaffAccount(req, res, next){
             staff: {
                 id: result.user.id,
                 email: result.user.email,
-                createdAt: result.user.createdAt
+                createdAt: result.user.createdAt,
+                permissions: result.user.permissions
+            }
+        });
+    } catch(error){
+        return next(error);
+    }
+}
+
+async function updateStaffPermissions(req, res, next){
+    try{
+        const permissionResult = validateStaffPermissions(req.body?.permissions);
+        if (permissionResult.error){
+            return res.status(400).json({ error: permissionResult.error });
+        }
+        const pool = await getDatabasePool();
+        const [staff] = await pool.execute(
+            "SELECT id FROM prebana_users WHERE id = ? AND role = 'staff'",
+            [String(req.params.id)]
+        );
+        if (!staff.length){
+            return res.status(404).json({ error: "Staff account not found." });
+        }
+        await pool.execute(
+            "UPDATE prebana_users SET permissions = ? WHERE id = ? AND role = 'staff'",
+            [JSON.stringify(permissionResult.permissions), String(req.params.id)]
+        );
+        return res.json({
+            staff: {
+                id: String(req.params.id),
+                permissions: permissionResult.permissions
             }
         });
     } catch(error){
@@ -447,6 +365,8 @@ module.exports = {
     showClientLogin,
     showClientSignup,
     listStaffUsers,
+    getStaffPermissions,
     signupAdmin,
-    signupClient
+    signupClient,
+    updateStaffPermissions
 };

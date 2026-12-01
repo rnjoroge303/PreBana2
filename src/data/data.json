@@ -1,1 +1,28 @@
-{}
+{
+  "products": [
+    {
+      "id": "PB-20261201-EEA8B0",
+      "name": "Amara Coco Butter",
+      "category": "body",
+      "description": "lotion",
+      "price": 18,
+      "stock": 20,
+      "images": [
+        {
+          "url": "/uploads/products/d5cfb49e-43e6-430e-8b34-866fac32a05a.jpg",
+          "alt": "Amara Coco Butter"
+        },
+        {
+          "url": "/uploads/products/cd631481-787a-413b-90e6-d39c64f74224.jpg",
+          "alt": "Amara Coco Butter"
+        },
+        {
+          "url": "/uploads/products/c6573bed-ba55-46ac-9ef7-cd123beabd6e.jpg",
+          "alt": "Amara Coco Butter"
+        }
+      ],
+      "createdAt": "2026-12-01T18:04:10.492Z"
+    }
+  ],
+  "inventoryOperations": []
+}

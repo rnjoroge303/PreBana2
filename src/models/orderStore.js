@@ -1,10 +1,3 @@
-const crypto = require("node:crypto");
-const fs = require("node:fs/promises");
-const path = require("node:path");
-const { usesVercelStorage } = require("../db/storageMode");
-
-const ordersFile = path.join(__dirname, "..", "data", "orders.json");
-let orderWriteQueue = Promise.resolve();
 let databaseInitialization;
 
 function getPool() {
@@ -16,24 +9,10 @@ function toMysqlDate(value) {
     return Number.isNaN(date.getTime()) ? new Date() : date;
 }
 
-async function readBundledOrders() {
-    try {
-        const contents = await fs.readFile(ordersFile, "utf8");
-        const data = JSON.parse(contents);
-        return Array.isArray(data.orders) ? data.orders : [];
-    } catch (error) {
-        if (error.code === "ENOENT") {
-            return [];
-        }
-        throw error;
-    }
-}
-
-async function insertDatabaseOrders(executor, orders, ignoreDuplicates = false) {
-    const insertVerb = ignoreDuplicates ? "INSERT IGNORE" : "INSERT";
+async function insertDatabaseOrders(executor, orders) {
     for (const order of orders) {
         await executor.execute(
-            `${insertVerb} INTO prebana_orders (id, created_at, payload) VALUES (?, ?, ?)`,
+            "INSERT INTO prebana_orders (id, created_at, payload) VALUES (?, ?, ?)",
             [order.id, toMysqlDate(order.createdAt), JSON.stringify(order)]
         );
     }
@@ -57,38 +36,10 @@ async function initializeDatabase() {
     `);
     await pool.query(`
         CREATE TABLE IF NOT EXISTS prebana_order_store_lock (
-            id TINYINT NOT NULL PRIMARY KEY,
-            seeded TINYINT NOT NULL DEFAULT 0
+            id TINYINT NOT NULL PRIMARY KEY
         ) ENGINE=InnoDB
     `);
-    await pool.execute("INSERT IGNORE INTO prebana_order_store_lock (id, seeded) VALUES (1, 0)");
-
-    const connection = await pool.getConnection();
-    let transactionStarted = false;
-    try {
-        await connection.beginTransaction();
-        transactionStarted = true;
-        const [rows] = await connection.execute(
-            "SELECT seeded FROM prebana_order_store_lock WHERE id = 1 FOR UPDATE"
-        );
-        if (!Number(rows[0]?.seeded)) {
-            await insertDatabaseOrders(connection, await readBundledOrders(), true);
-            await connection.execute("UPDATE prebana_order_store_lock SET seeded = 1 WHERE id = 1");
-        }
-        await connection.commit();
-        transactionStarted = false;
-    } catch (error) {
-        if (transactionStarted) {
-            try {
-                await connection.rollback();
-            } catch (rollbackError) {
-                throw new AggregateError([error, rollbackError], "Order storage initialization failed and its transaction could not be rolled back.");
-            }
-        }
-        throw error;
-    } finally {
-        connection.release();
-    }
+    await pool.execute("INSERT IGNORE INTO prebana_order_store_lock (id) VALUES (1)");
 }
 
 async function ensureDatabaseInitialized() {
@@ -133,43 +84,12 @@ async function changeDatabaseOrders(change) {
 }
 
 async function readOrders() {
-    if (usesVercelStorage()) {
-        await ensureDatabaseInitialized();
-        return readDatabaseOrders(getPool());
-    }
-    try {
-        const contents = await fs.readFile(ordersFile, "utf8");
-        const data = JSON.parse(contents);
-        return Array.isArray(data.orders) ? data.orders : [];
-    } catch (error) {
-        if (error.code === "ENOENT") {
-            return [];
-        }
-        throw error;
-    }
-}
-
-async function writeOrders(orders) {
-    await fs.mkdir(path.dirname(ordersFile), { recursive: true });
-    const temporaryFile = `${ordersFile}.${crypto.randomUUID()}.tmp`;
-    await fs.writeFile(temporaryFile, JSON.stringify({ orders }, null, 2), "utf8");
-    await fs.rename(temporaryFile, ordersFile);
+    await ensureDatabaseInitialized();
+    return readDatabaseOrders(getPool());
 }
 
 function changeOrders(change) {
-    if (usesVercelStorage()) {
-        return changeDatabaseOrders(change);
-    }
-    const operation = orderWriteQueue.then(async () => {
-        const orders = await readOrders();
-        const result = await change(orders);
-        if (!result.skipWrite) {
-            await writeOrders(orders);
-        }
-        return result.value;
-    });
-    orderWriteQueue = operation.catch(() => { });
-    return operation;
+    return changeDatabaseOrders(change);
 }
 
 function createOrder(order) {

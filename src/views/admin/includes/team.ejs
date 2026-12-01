@@ -2,7 +2,7 @@
     <div>
         <p class="panelEyebrow">ACCESS</p>
         <h2>Staff accounts</h2>
-        <p class="panelDescription">Create sign-in accounts for staff who record in-store sales.</p>
+        <p class="panelDescription">Create staff sign-ins and choose exactly what each account can access.</p>
     </div>
 </div>
 <div class="teamLayout">
@@ -18,6 +18,12 @@
             <label class="posField">Confirm password
                 <input type="password" name="confirmPassword" autocomplete="new-password" minlength="8" maxlength="72" required>
             </label>
+            <fieldset class="staffPermissionOptions">
+                <legend>Permissions</legend>
+                <% staffPermissionOptions.forEach((permission) => { %>
+                    <label><input type="checkbox" name="permissions" value="<%= permission.id %>" <%= permission.id === "pos" ? "checked" : "" %>><span><%= permission.label %></span></label>
+                <% }); %>
+            </fieldset>
             <button class="primaryAction" id="createStaffButton" type="submit">Create staff account</button>
             <p class="formFeedback" id="staffFormFeedback" role="status" aria-live="polite"></p>
         </form>
@@ -26,12 +32,21 @@
         <div class="tableToolbar"><div><h3>Staff</h3><p id="staffCount"><%= staff.length %> accounts</p></div></div>
         <div class="tableScroll">
             <table class="dataTable">
-                <thead><tr><th>Email</th><th>Created</th></tr></thead>
+                <thead><tr><th>Email</th><th>Created</th><th>Permissions</th><th></th></tr></thead>
                 <tbody id="staffTableBody">
                     <% staff.forEach((member)=> { %>
-                        <tr><td><%= member.email %></td><td><%= new Date(member.createdAt).toLocaleDateString("en-KE") %></td></tr>
+                        <tr data-staff-id="<%= member.id %>">
+                            <td><%= member.email %></td>
+                            <td><%= new Date(member.createdAt).toLocaleDateString("en-KE") %></td>
+                            <td><div class="staffPermissionOptions staffPermissionRow">
+                                <% staffPermissionOptions.forEach((permission) => { %>
+                                    <label><input type="checkbox" name="permissions" value="<%= permission.id %>" <%= member.permissions.includes(permission.id) ? "checked" : "" %>><span><%= permission.label %></span></label>
+                                <% }); %>
+                            </div></td>
+                            <td><button class="secondaryAction" type="button" data-save-staff-permissions>Save</button></td>
+                        </tr>
                     <% }); %>
-                    <% if (!staff.length) { %><tr id="staffEmptyRow"><td colspan="2">No staff accounts yet.</td></tr><% } %>
+                    <% if (!staff.length) { %><tr id="staffEmptyRow"><td colspan="4">No staff accounts yet.</td></tr><% } %>
                 </tbody>
             </table>
         </div>
@@ -44,7 +59,17 @@
         const button = document.getElementById("createStaffButton");
         const feedback = document.getElementById("staffFormFeedback");
         const tableBody = document.getElementById("staffTableBody");
-        const staffCount = document.getElementById("staffCount");
+        const permissionGroups = document.querySelectorAll(".staffPermissionOptions");
+        const selectedPermissions = (group) => [...group.querySelectorAll('input[name="permissions"]:checked')]
+            .map((input) => input.value);
+        permissionGroups.forEach((group) => group.addEventListener("change", (event) => {
+            if (["products_add", "products_edit"].includes(event.target.value) && event.target.checked) {
+                group.querySelector('input[value="products_view"]').checked = true;
+            } else if (event.target.value === "products_view" && !event.target.checked) {
+                group.querySelectorAll('input[value="products_add"], input[value="products_edit"]')
+                    .forEach((input) => { input.checked = false; });
+            }
+        }));
         form.addEventListener("submit", async (event) => {
             event.preventDefault();
             button.disabled = true;
@@ -54,26 +79,43 @@
                 const response = await fetch("/pre/admin/staff", {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify(Object.fromEntries(new FormData(form).entries()))
+                    body: JSON.stringify({
+                        ...Object.fromEntries(new FormData(form).entries()),
+                        permissions: selectedPermissions(form)
+                    })
                 });
                 const result = await response.json();
                 if (!response.ok) throw new Error(result.error || "Could not create staff account.");
-                document.getElementById("staffEmptyRow")?.remove();
-                const row = document.createElement("tr");
-                const email = document.createElement("td");
-                const created = document.createElement("td");
-                email.textContent = result.staff.email;
-                created.textContent = new Date(result.staff.createdAt).toLocaleDateString("en-KE");
-                row.append(email, created);
-                tableBody.prepend(row);
-                staffCount.textContent = `${tableBody.querySelectorAll("tr").length} accounts`;
-                form.reset();
                 feedback.textContent = "Staff account created. They can sign in at the admin login page.";
+                window.location.reload();
             } catch(error){
                 feedback.textContent = error.message;
                 feedback.classList.add("formFeedbackError");
             } finally{
                 button.disabled = false;
+            }
+        });
+        tableBody.addEventListener("click", async (event) => {
+            const buttonToSave = event.target.closest("[data-save-staff-permissions]");
+            if (!buttonToSave) return;
+            const row = buttonToSave.closest("[data-staff-id]");
+            const rowPermissions = row.querySelector(".staffPermissionOptions");
+            buttonToSave.disabled = true;
+            try{
+                const response = await fetch(`/pre/admin/staff/${encodeURIComponent(row.dataset.staffId)}/permissions`, {
+                    method: "PUT",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ permissions: selectedPermissions(rowPermissions) })
+                });
+                const result = await response.json();
+                if (!response.ok) throw new Error(result.error || "Could not update staff permissions.");
+                feedback.textContent = `Permissions saved for ${row.cells[0].textContent}.`;
+                feedback.classList.remove("formFeedbackError");
+            } catch(error){
+                feedback.textContent = error.message;
+                feedback.classList.add("formFeedbackError");
+            } finally{
+                buttonToSave.disabled = false;
             }
         });
     })();

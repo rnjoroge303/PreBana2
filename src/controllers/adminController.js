@@ -2,14 +2,19 @@ const checkoutController = require("./checkoutController");
 const productController = require("./productController");
 const authController = require("./authController");
 const shippingStore = require("../models/shippingStore");
+const { STAFF_PERMISSION_OPTIONS } = require("../services/staffPermissions");
 
 async function showDashboard(req, res, next) {
     try {
         if (req.authUser.role === "staff"){
-            const products = await productController.readProducts();
+            const permissions = await authController.getStaffPermissions(req.authUser.id);
+            const products = permissions.includes("pos") || permissions.includes("products_view")
+                ? await productController.readProducts()
+                : [];
             return res.render("admin/staffDashboard", {
-                operator: req.authUser,
-                products
+                operator: { ...req.authUser, permissions },
+                products,
+                staffPermissionOptions: STAFF_PERMISSION_OPTIONS
             });
         }
         const [products, customers, orders, shippingRates] = await Promise.all([
@@ -110,6 +115,7 @@ async function showDashboard(req, res, next) {
             authUser: req.authUser,
             reports,
             staff,
+            staffPermissionOptions: STAFF_PERMISSION_OPTIONS,
             counties: shippingStore.COUNTIES,
             shippingRates,
             stats: {

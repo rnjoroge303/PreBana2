@@ -1,20 +1,22 @@
 # PreBana2
 
-## Vercel account and product storage
+## Persistent database and Vercel storage
 
-Vercel deployments use MySQL for account and order storage and Vercel Blob for the product catalog; local development continues to use JSON files. Configure these environment variables in the Vercel project settings. Either naming scheme is supported:
+Account, order, and shipping-rate data use the configured hosted MySQL database in both local and Vercel deployments. A SQLite database file is not suitable for Vercel's serverless filesystem because it is not durable across deployments or shared reliably between function instances. Configure these environment variables in the Vercel project settings and in local `.env`:
 
 - `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`
 - Clever Cloud: `MYSQL_ADDON_HOST`, `MYSQL_ADDON_PORT`, `MYSQL_ADDON_USER`, `MYSQL_ADDON_PASSWORD`, `MYSQL_ADDON_DB`, or `MYSQL_ADDON_URI`
 - `DB_SSL=true` if required by the MySQL provider
 
-The application creates the `prebana_users`, `prebana_products`, and `prebana_orders` tables on first use and imports existing records from the bundled JSON files once. Existing MySQL product records are migrated to public, versioned Vercel Blob objects on first use; future catalog and stock updates create new versions. MySQL stores the active catalog pointer and coordinates stock changes, while account and order records remain in MySQL. The MySQL user must be allowed to create tables and select, insert, update, and delete rows. Product images are stored in the public Vercel Blob store `my-blob-store`, connected to the `pre-bana-cosmetics` Vercel project for production, preview, and development. Vercel Blob uses OIDC for the project connection, so a long-lived `BLOB_READ_WRITE_TOKEN` is not required. For local Vercel development, link the project and run `vercel env pull .env.local`; do not commit the resulting credentials.
+The application creates the `prebana_users`, `prebana_products`, `prebana_orders`, and `prebana_shipping_config` tables on first use. Existing account and order records already in MySQL remain there; shipping rates are imported from the existing Vercel Blob object on first database initialization, then all shipping-rate reads and updates use MySQL. Product images are stored in the public Vercel Blob store `my-blob-store`, connected to the `pre-bana-cosmetics` Vercel project for production, preview, and development. MySQL stores the active catalog pointer and coordinates stock changes, while account, order, and shipping-rate records remain in MySQL. The MySQL user must be allowed to create and alter tables and select, insert, update, and delete rows. Vercel Blob uses OIDC for the project connection, so a long-lived `BLOB_READ_WRITE_TOKEN` is not required. For local Vercel development, link the project and run `vercel env pull .env.local`; do not commit the resulting credentials.
+
+Administrators can grant staff access to POS sales, daily reports, product viewing, product addition, and product editing from the Staff panel. New accounts start with POS access only; existing staff accounts receive no permissions until an administrator assigns them. Product add/edit grants also enable catalog viewing. Permissions are stored with user accounts and checked against MySQL on each protected request, so permission changes take effect immediately. Staff management, order management, shipping settings, and product deletion remain administrator-only.
 
 Set a unique, randomly generated `JWT_SECRET` in Vercel as well; the placeholder in `.env.example` is not suitable for production.
 
 To create the initial administrator, set `ADMIN_EMAIL` and `ADMIN_PASSWORD` in the deployment environment (or local ignored `.env`) before starting the app. Use a unique password; it must be 12–72 bytes. The password is stored as a bcrypt hash, and these settings do not reset an existing admin account. If the configured email belongs to a non-admin account, startup fails instead of changing its role.
 
-Provision the hosted MySQL database separately; the application creates its tables, not the database server. Vercel order writes use MySQL rather than the function's read-only filesystem, while local order writes continue to use `src/data/orders.json`.
+Provision the hosted MySQL database separately; the application creates its tables, not the database server. Point both local and Vercel environments at the same database if they should share live data. The JSON files previously used by the local app are no longer storage sources; pushing code does not overwrite the hosted database.
 
 ## GitHub CI and Vercel deployments
 
@@ -28,4 +30,4 @@ For Vercel preview and production deployments, import this GitHub repository int
 
 Safaricom cannot reach a callback URL on `localhost`. When initiating STK Push from the local app, expose its port (8080 by default) with an HTTPS tunnel, then set the local `MPESA_CALLBACK_URL` to `https://<tunnel-host>/api/mpesa/callback` and restart the app. For example, `ngrok http 8080` provides a temporary HTTPS host.
 
-Do not point a local checkout at the Vercel callback URL unless both deployments share persistent order storage. Local orders are stored in `src/data/orders.json`, which is separate from the Vercel deployment's data. Start a new STK request after changing the callback URL; existing requests keep the callback URL sent with that request.
+Do not point a local checkout at the Vercel callback URL unless both deployments share the same persistent order database. Start a new STK request after changing the callback URL; existing requests keep the callback URL sent with that request.
