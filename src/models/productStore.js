@@ -102,10 +102,7 @@ async function readDatabaseInventoryOperations(executor){
 }
 
 async function readBlobCatalog(blobPath, access){
-    const blob = await getBlob().get(blobPath, {
-        access,
-        ...(access === "private" ? { useCache: false } : {})
-    });
+    const blob = await getBlob().get(blobPath, { access });
     if (!blob){
         return null;
     }

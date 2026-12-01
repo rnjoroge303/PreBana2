@@ -97,9 +97,7 @@ test("Vercel product storage migrates the catalog to public Blob and keeps inven
         async get(pathname, options) {
             if (pathname === "catalog/products.json"){
                 assert.equal(options.access === "private" || options.access === "public", true);
-                if (options.access === "private"){
-                    assert.equal(options.useCache, false);
-                }
+                assert.deepEqual(options, { access: options.access });
                 return null;
             }
             assert.equal(pathname, catalogPath);
