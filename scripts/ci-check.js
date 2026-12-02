@@ -19,7 +19,6 @@ function collectFiles(directory) {
     }
   }
 }
-
 collectFiles(root);
 
 let failures = 0;

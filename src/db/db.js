@@ -1,4 +1,13 @@
+const dns = require("node:dns");
 const { MongoClient } = require("mongodb");
+
+const dnsServers = String(process.env.MONGODB_DNS_SERVERS || "")
+    .split(",")
+    .map((server) => server.trim())
+    .filter(Boolean);
+if (dnsServers.length){
+    dns.setServers(dnsServers);
+}
 
 let client;
 let connection;

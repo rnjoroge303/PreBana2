@@ -4,6 +4,8 @@
 
 All application records use MongoDB Atlas in local and Vercel deployments. Configure `MONGODB_URI` with the Atlas connection string and `MONGODB_DB_NAME` (defaults to `prebana`) in local `.env` and in the Vercel project environments. The database user in Atlas must have read/write access to the selected database. URL-encode special characters in the connection-string password, and keep the URI secret; do not commit it.
 
+`MONGODB_DNS_SERVERS` is an optional comma-separated DNS server override for local Node.js environments where Atlas SRV queries fail; leave it unset unless needed. Vercel deployments normally use their default resolver.
+
 This change starts with fresh MongoDB collections and does not import existing MySQL records. Existing users, products, orders, and shipping settings remain in the old MySQL database; the app will not read or update them. The initial administrator is created from `ADMIN_EMAIL` and `ADMIN_PASSWORD`. Products are initially seeded from the bundled `src/data/data.json` only when the MongoDB products collection is empty; new product details, users, orders, shipping rates, and stock operations are stored in MongoDB. Fresh shipping settings use the built-in default rates until changed by an administrator.
 
 Product image files are stored in the public Vercel Blob store `my-blob-store`, connected to the `pre-bana-cosmetics` Vercel project for production, preview, and development. MongoDB stores product data and image URLs; Blob is used for image files only. Vercel Blob uses OIDC for the project connection, so a long-lived `BLOB_READ_WRITE_TOKEN` is not required. For local Vercel development, link the project and run `vercel env pull .env.local`; do not commit the resulting credentials.
