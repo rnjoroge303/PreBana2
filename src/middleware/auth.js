@@ -112,7 +112,8 @@ function requireRole(requiredRole) {
                 return res.status(401).json({ error: "Your session has expired. Please sign in again." });
             }
             const loginRole = Array.isArray(requiredRole) ? requiredRole[0] : requiredRole;
-            return res.redirect(`/pre/${loginRole}/login`);
+            const loginPath = loginRole === "staff" ? "/pre/admin/login" : `/pre/${loginRole}/login`;
+            return res.redirect(loginPath);
         }
         req.authUser = user;
         res.locals.authUser = user;

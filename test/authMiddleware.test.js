@@ -82,6 +82,28 @@ test("requireRole returns JSON for unauthenticated JSON requests and redirects H
                     assert.fail("Staff must not continue through admin-only routes.");
                 });
                 assert.equal(response.statusCode, 401);
+
+                const adminToken = jwt.sign({ email: "admin@example.com", role: "admin" }, secret, {
+                    subject: "admin-id",
+                    issuer: "prebana-store"
+                });
+                const bothRoleRequest = {
+                    headers: {
+                        cookie: `prebana_admin_token=${encodeURIComponent(adminToken)}; prebana_staff_token=${encodeURIComponent(token)}`,
+                        accept: "application/json"
+                    },
+                    get(name) {
+                        return this.headers[name.toLowerCase()];
+                    }
+                };
+                const adminResponse = { locals: {} };
+                requireRole("admin")(bothRoleRequest, adminResponse, () => {
+                    assert.equal(bothRoleRequest.authUser.role, "admin");
+                });
+                const staffResponse = { locals: {} };
+                requireRole("staff")(bothRoleRequest, staffResponse, () => {
+                    assert.equal(bothRoleRequest.authUser.role, "staff");
+                });
             } finally {
                 delete require.cache[authPath];
                 if (previousAuthModule) {

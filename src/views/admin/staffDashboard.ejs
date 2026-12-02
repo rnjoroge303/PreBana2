@@ -13,7 +13,7 @@
 <body>
     <div class="adminShell">
         <aside class="adminSidebar">
-            <a class="adminBrand" href="/pre/admin#pos" aria-label="PreBana point of sale">
+            <a class="adminBrand" href="/pre/staff#pos" aria-label="PreBana point of sale">
                 <img class="adminBrandLogo" src="/uploads/logo/preLogo.jpeg" alt="PreBana Cosmetics">
             </a>
             <p class="navCaption">STAFF WORKSPACE</p>
@@ -199,8 +199,8 @@
                 urls.forEach((url) => formData.append("imageUrls", url));
                 const productId = editingProductId;
                 const url = productId
-                    ? `/pre/admin/products/${encodeURIComponent(productId)}`
-                    : "/pre/admin/products";
+                    ? `/pre/staff/products/${encodeURIComponent(productId)}`
+                    : "/pre/staff/products";
                 const button = productForm.querySelector('[type="submit"]');
                 button.disabled = true;
                 feedback.textContent = productId ? "Updating product..." : "Adding product...";

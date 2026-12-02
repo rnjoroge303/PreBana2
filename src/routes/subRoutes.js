@@ -7,6 +7,7 @@ const productController = require('../controllers/productController');
 const { requirePermission, requireRole } = require('../middleware/auth');
 const { usesVercelStorage } = require('../db/storageMode');
 const router = express.Router();
+const staffRouter = express.Router();
 
 const uploadDirectory = path.join(__dirname, '..', '..', 'public', 'uploads', 'products');
 const imageExtensions = {
@@ -67,4 +68,7 @@ router.post('/products', requirePermission('products_add'), handleProductUpload,
 router.put('/products/:id', requirePermission('products_edit'), handleProductUpload, productController.updateProduct);
 router.delete('/products/:id', requireRole('admin'), productController.deleteProduct);
 
-module.exports = router;
+staffRouter.post('/products', requirePermission('products_add'), handleProductUpload, productController.createProduct);
+staffRouter.put('/products/:id', requirePermission('products_edit'), handleProductUpload, productController.updateProduct);
+
+module.exports = { adminRouter: router, staffRouter };

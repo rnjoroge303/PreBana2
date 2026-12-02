@@ -398,33 +398,6 @@ a {
     min-width: 0;
 }
 
-.demoNotice {
-    display: flex;
-    align-items: center;
-    gap: 9px;
-    margin-bottom: 17px;
-    padding: 10px 12px;
-    border: 1px solid #e7e9dc;
-    border-radius: 5px;
-    background: #fbfaef;
-    color: #746b4f;
-    font-size: 0.72rem;
-}
-
-.noticeIcon {
-    display: grid;
-    width: 17px;
-    height: 17px;
-    flex: 0 0 auto;
-    place-items: center;
-    border-radius: 50%;
-    background: #e8e4c9;
-    font-family: Georgia, serif;
-    font-size: 0.72rem;
-    font-style: italic;
-    font-weight: 700;
-}
-
 .metricGrid,
 .reportMetrics {
     display: grid;

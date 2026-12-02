@@ -7,6 +7,7 @@ test("staff product dashboard only renders actions that are granted", async () =
     const view = path.resolve(__dirname, "../src/views/admin/staffDashboard.ejs");
     const html = await ejs.renderFile(view, {
         operator: { email: "staff@example.com", permissions: ["products_view"] },
+        workspaceBase: "/pre/staff",
         products: [{
             id: "PB-TEST-1",
             name: "Test lotion",
@@ -19,9 +20,24 @@ test("staff product dashboard only renders actions that are granted", async () =
     });
 
     assert.match(html, /id="staffProductsPanel"/);
+    assert.match(html, /href="\/pre\/staff#pos"/);
     assert.doesNotMatch(html, /id="staffAddProduct"/);
     assert.doesNotMatch(html, /id="staffProductForm"/);
     assert.doesNotMatch(html, /<button[^>]*data-staff-edit-product/);
+});
+
+test("staff POS and report scripts use staff-specific API routes", async () => {
+    const view = path.resolve(__dirname, "../src/views/admin/staffDashboard.ejs");
+    const html = await ejs.renderFile(view, {
+        operator: { email: "staff@example.com", permissions: ["pos", "reports"] },
+        workspaceBase: "/pre/staff",
+        products: []
+    });
+
+    assert.match(html, /const posWorkspaceBase = "\/pre\/staff"/);
+    assert.match(html, /const reportWorkspaceBase = "\/pre\/staff"/);
+    assert.match(html, /\/pos\/sales/);
+    assert.match(html, /\/reports\/daily/);
 });
 
 test("staff product permissions include catalog viewing and reject unknown grants", () => {

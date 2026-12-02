@@ -48,6 +48,7 @@
 </section>
 <script>
     (() => {
+        const reportWorkspaceBase = <%- JSON.stringify(workspaceBase || "/pre/admin") %>;
         const dateInput = document.getElementById("dailyReportDate");
         const generateButton = document.getElementById("generateDailyReport");
         const exportButton = document.getElementById("exportDailyReport");
@@ -169,7 +170,7 @@
             exportButton.disabled = true;
             feedback.textContent = "Generating daily report...";
             try{
-                const response = await fetch(`/pre/admin/reports/daily?date=${encodeURIComponent(dateInput.value)}`, { cache: "no-store" });
+                const response = await fetch(`${reportWorkspaceBase}/reports/daily?date=${encodeURIComponent(dateInput.value)}`, { cache: "no-store" });
                 const report = await response.json();
                 if (!response.ok) throw new Error(report.error || "Could not generate the report.");
                 currentReport = report;
@@ -215,7 +216,7 @@
                 feedback.textContent = "Choose a report date.";
                 return;
             }
-            window.open(`/pre/admin/reports/daily/pdf?date=${encodeURIComponent(dateInput.value)}`, "_blank", "noopener,noreferrer");
+            window.open(`${reportWorkspaceBase}/reports/daily/pdf?date=${encodeURIComponent(dateInput.value)}`, "_blank", "noopener,noreferrer");
         });
 
         dateInput.value = todayInNairobi();

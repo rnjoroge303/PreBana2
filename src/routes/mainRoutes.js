@@ -8,7 +8,7 @@ const posController = require('../controllers/posController');
 const authController = require('../controllers/authController');
 const shippingController = require('../controllers/shippingController');
 const { requirePermission, requireRole } = require('../middleware/auth');
-const subRoutes = require('./subRoutes');
+const { adminRouter: adminSubRoutes, staffRouter: staffSubRoutes } = require('./subRoutes');
 const router = express.Router()
 
 router.get('/admin/login', authController.showAdminLogin);
@@ -113,51 +113,73 @@ router.post('/orders/:id/mpesa-confirmation', requireRole('client'), async (req,
     }
 });
 router.get('/store', productController.showStore);
-router.get('/admin', requireRole(['admin', 'staff']), adminController.showDashboard);
-router.post('/admin/pos/sales', requireRole(['admin', 'staff']), requirePermission('pos'), posController.createSale);
-router.get('/admin/pos/sales/:id/status', requireRole(['admin', 'staff']), requirePermission('pos'), posController.getSalePaymentStatus);
-router.get('/admin/pos/sales/:id/receipt', requireRole(['admin', 'staff']), requirePermission('pos'), async (req, res, next) => {
-    try {
-        const order = await checkoutController.getOrderById(req.params.id);
-        if (!order || order.salesChannel !== 'physical') {
-            return res.status(404).send('Sale not found.');
+router.get('/admin', requireRole('admin'), adminController.showDashboard);
+router.get('/staff', requireRole('staff'), adminController.showDashboard);
+
+function registerPosRoutes(routePrefix, role) {
+    const workspaceBase = `/pre${routePrefix}`;
+    const access = [
+        requireRole(role),
+        (req, res, next) => {
+            req.workspaceBase = workspaceBase;
+            return next();
+        },
+        requirePermission('pos')
+    ];
+
+    router.post(`${routePrefix}/pos/sales`, ...access, posController.createSale);
+    router.get(`${routePrefix}/pos/sales/:id/status`, ...access, posController.getSalePaymentStatus);
+    router.get(`${routePrefix}/pos/sales/:id/receipt`, ...access, async (req, res, next) => {
+        try {
+            const order = await checkoutController.getOrderById(req.params.id);
+            if (!order || order.salesChannel !== 'physical') {
+                return res.status(404).send('Sale not found.');
+            }
+            if (order.paymentStatus !== 'paid') {
+                return res.status(409).send('A receipt is available after payment is confirmed.');
+            }
+            return res.type('html').send(receiptController.buildThermalReceiptHtml(order, {
+                receiptTitle: 'Point of sale receipt',
+                pdfUrl: `${workspaceBase}/pos/sales/${encodeURIComponent(order.id)}/receipt.pdf`,
+                backUrl: `${workspaceBase}#pos`,
+                backLabel: 'Back to point of sale'
+            }));
+        } catch (error) {
+            return next(error);
         }
-        if (order.paymentStatus !== 'paid') {
-            return res.status(409).send('A receipt is available after payment is confirmed.');
+    });
+    router.get(`${routePrefix}/pos/sales/:id/receipt.pdf`, ...access, async (req, res, next) => {
+        try {
+            const order = await checkoutController.getOrderById(req.params.id);
+            if (!order || order.salesChannel !== 'physical') {
+                return res.status(404).send('Sale not found.');
+            }
+            if (order.paymentStatus !== 'paid') {
+                return res.status(409).send('A receipt is available after payment is confirmed.');
+            }
+            const pdf = await receiptController.buildThermalReceiptPdf(order, {
+                receiptTitle: 'POINT OF SALE RECEIPT'
+            });
+            const safeOrderId = String(order.id).replace(/[^a-zA-Z0-9_-]/g, '');
+            return res
+                .type('application/pdf')
+                .attachment(`PreBana-pos-receipt-${safeOrderId}.pdf`)
+                .send(pdf);
+        } catch (error) {
+            return next(error);
         }
-        return res.type('html').send(receiptController.buildThermalReceiptHtml(order, {
-            receiptTitle: 'Point of sale receipt',
-            pdfUrl: `/pre/admin/pos/sales/${encodeURIComponent(order.id)}/receipt.pdf`,
-            backUrl: '/pre/admin#pos',
-            backLabel: 'Back to point of sale'
-        }));
-    } catch (error) {
-        return next(error);
-    }
-});
-router.get('/admin/pos/sales/:id/receipt.pdf', requireRole(['admin', 'staff']), requirePermission('pos'), async (req, res, next) => {
-    try {
-        const order = await checkoutController.getOrderById(req.params.id);
-        if (!order || order.salesChannel !== 'physical') {
-            return res.status(404).send('Sale not found.');
-        }
-        if (order.paymentStatus !== 'paid') {
-            return res.status(409).send('A receipt is available after payment is confirmed.');
-        }
-        const pdf = await receiptController.buildThermalReceiptPdf(order, {
-            receiptTitle: 'POINT OF SALE RECEIPT'
-        });
-        const safeOrderId = String(order.id).replace(/[^a-zA-Z0-9_-]/g, '');
-        return res
-            .type('application/pdf')
-            .attachment(`PreBana-pos-receipt-${safeOrderId}.pdf`)
-            .send(pdf);
-    } catch (error) {
-        return next(error);
-    }
-});
-router.get('/admin/reports/daily', requireRole(['admin', 'staff']), requirePermission('reports'), posController.getDailySalesReport);
-router.get('/admin/reports/daily/pdf', requireRole(['admin', 'staff']), requirePermission('reports'), posController.downloadDailySalesReportPdf);
+    });
+}
+
+function registerDailyReportRoutes(routePrefix, role) {
+    router.get(`${routePrefix}/reports/daily`, requireRole(role), requirePermission('reports'), posController.getDailySalesReport);
+    router.get(`${routePrefix}/reports/daily/pdf`, requireRole(role), requirePermission('reports'), posController.downloadDailySalesReportPdf);
+}
+
+registerPosRoutes('/admin', 'admin');
+registerPosRoutes('/staff', 'staff');
+registerDailyReportRoutes('/admin', 'admin');
+registerDailyReportRoutes('/staff', 'staff');
 router.get('/admin/staff', requireRole('admin'), async (req, res, next) => {
     try {
         return res.json({ staff: await authController.listStaffUsers() });
@@ -260,7 +282,8 @@ router.delete('/admin/orders/:id', requireRole('admin'), async (req, res, next) 
         return next(error);
     }
 });
-router.use('/admin', requireRole(['admin', 'staff']), subRoutes);
+router.use('/admin', requireRole('admin'), adminSubRoutes);
+router.use('/staff', requireRole('staff'), staffSubRoutes);
 
 
 module.exports = router;

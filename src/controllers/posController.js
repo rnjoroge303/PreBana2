@@ -112,7 +112,7 @@ async function createSale(req, res, next){
                 orderId: order.id,
                 total: order.total,
                 paymentStatus: "paid",
-                receiptUrl: `/pre/admin/pos/sales/${encodeURIComponent(order.id)}/receipt`
+                receiptUrl: `${req.workspaceBase || "/pre/admin"}/pos/sales/${encodeURIComponent(order.id)}/receipt`
             });
         }
 
@@ -193,7 +193,7 @@ async function getSalePaymentStatus(req, res, next){
             paymentStatus: order.paymentStatus,
             paymentResultDescription: order.paymentResultDescription || null,
             receiptUrl: order.paymentStatus === "paid"
-                ? `/pre/admin/pos/sales/${encodeURIComponent(order.id)}/receipt`
+                ? `${req.workspaceBase || "/pre/admin"}/pos/sales/${encodeURIComponent(order.id)}/receipt`
                 : null
         });
     } catch(error){

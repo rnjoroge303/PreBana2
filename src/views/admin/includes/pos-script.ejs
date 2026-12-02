@@ -1,5 +1,6 @@
 <script>
     (() => {
+        const posWorkspaceBase = <%- JSON.stringify(workspaceBase || "/pre/admin") %>;
         const form = document.getElementById("posSaleForm");
         const productSearch = document.getElementById("posProductSearch");
         const productSelect = document.getElementById("posProductSelect");
@@ -130,7 +131,7 @@
             try{
                 const body = Object.fromEntries(new FormData(form).entries());
                 body.items = [...cart].map(([productId, entry]) => ({ productId, quantity: entry.quantity }));
-                const response = await fetch("/pre/admin/pos/sales", {
+                const response = await fetch(`${posWorkspaceBase}/pos/sales`, {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify(body)
@@ -165,7 +166,7 @@
         async function pollSaleStatus(orderId){
             for (let attempt = 0; attempt < 30; attempt += 1){
                 await new Promise((resolve) => window.setTimeout(resolve, 3000));
-                const response = await fetch(`/pre/admin/pos/sales/${encodeURIComponent(orderId)}/status`, { cache: "no-store" });
+                const response = await fetch(`${posWorkspaceBase}/pos/sales/${encodeURIComponent(orderId)}/status`, { cache: "no-store" });
                 const result = await response.json();
                 if (!response.ok) throw new Error(result.error || "Could not check the sale payment.");
                 if (result.paymentStatus === "paid"){

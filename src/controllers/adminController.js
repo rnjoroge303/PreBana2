@@ -14,6 +14,7 @@ async function showDashboard(req, res, next) {
             return res.render("admin/staffDashboard", {
                 operator: { ...req.authUser, permissions },
                 products,
+                workspaceBase: "/pre/staff",
                 staffPermissionOptions: STAFF_PERMISSION_OPTIONS
             });
         }
@@ -113,6 +114,7 @@ async function showDashboard(req, res, next) {
                 String(right.createdAt || "").localeCompare(String(left.createdAt || ""))
             ),
             authUser: req.authUser,
+            workspaceBase: "/pre/admin",
             reports,
             staff,
             staffPermissionOptions: STAFF_PERMISSION_OPTIONS,

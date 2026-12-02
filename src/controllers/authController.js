@@ -141,7 +141,7 @@ function landingForRole(role){
     if (role === "admin"){
         return "/pre/admin";
     }
-    return role === "staff" ? "/pre/admin#pos" : "/pre/store";
+    return role === "staff" ? "/pre/staff#pos" : "/pre/store";
 }
 
 function getPostAuthPath(role, requestedPath){

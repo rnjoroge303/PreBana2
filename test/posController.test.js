@@ -153,14 +153,17 @@ test("POS cash sale records the seller and daily reports group online and physic
     try {
         const controller = dependencies.loadController();
         const saleResponse = createResponse();
-        await controller.createSale(request({
+        const saleRequest = request({
             items: [{ productId: "PB-TEST-1", quantity: 2 }],
             paymentMethod: "cash",
             customerName: "Walk-in"
-        }), saleResponse, (error) => { throw error; });
+        });
+        saleRequest.workspaceBase = "/pre/staff";
+        await controller.createSale(saleRequest, saleResponse, (error) => { throw error; });
 
         assert.equal(saleResponse.statusCode, 201);
         assert.equal(saleResponse.body.paymentStatus, "paid");
+        assert.match(saleResponse.body.receiptUrl, /^\/pre\/staff\/pos\/sales\//);
         assert.equal(dependencies.inventory.length, 1);
         assert.equal(dependencies.orders[0].salesChannel, "physical");
         assert.equal(dependencies.orders[0].paymentMethod, "Cash");
@@ -169,6 +172,12 @@ test("POS cash sale records the seller and daily reports group online and physic
             email: "staff@example.com",
             role: "staff"
         });
+        const statusRequest = request(null);
+        statusRequest.workspaceBase = "/pre/staff";
+        statusRequest.params.id = dependencies.orders[0].id;
+        const statusResponse = createResponse();
+        await controller.getSalePaymentStatus(statusRequest, statusResponse, (error) => { throw error; });
+        assert.equal(statusResponse.body.receiptUrl, saleResponse.body.receiptUrl);
 
         const now = new Date().toISOString();
         dependencies.orders.push(
