@@ -1,6 +1,6 @@
 const axios = require('axios');
 const { getMpesaAccessToken } = require('../middleware/authMpesa');
-const { usesVercelStorage } = require('../db/storageMode');
+const { isVercelDeployment } = require('../db/storageMode');
 
 function maskPhone(phone) {
     const digits = String(phone || '').replace(/\D/g, '');
@@ -62,7 +62,7 @@ const initiateStkPush = async ({ phoneNumber, amount, accountReference, transact
     if (parsedCallbackUrl.protocol !== 'https:') {
         throw new Error('M-Pesa callback URL must use HTTPS');
     }
-    if (!usesVercelStorage() && parsedCallbackUrl.hostname.endsWith('.vercel.app')) {
+    if (!isVercelDeployment() && parsedCallbackUrl.hostname.endsWith('.vercel.app')) {
         console.warn('[M-Pesa STK] This app is running locally but the callback points to a separate Vercel deployment. Ensure both deployments use the same MongoDB database so the callback can update the order.');
     }
 

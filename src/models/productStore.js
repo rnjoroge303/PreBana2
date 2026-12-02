@@ -2,7 +2,7 @@ const crypto = require("node:crypto");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const { getDb, withMongoTransaction } = require("../db/db");
-const { usesVercelStorage } = require("../db/storageMode");
+const { usesBlobStorage } = require("../db/storageMode");
 
 const bundledProductsFile = path.join(__dirname, "..", "data", "data.json");
 const uploadDirectory = path.join(__dirname, "..", "..", "public", "uploads", "products");
@@ -99,7 +99,7 @@ async function initialize(){
     let bundledProducts = [];
     if (!await productsCollection.countDocuments({})){
         bundledProducts = await readBundledProducts();
-        if (usesVercelStorage()){
+        if (usesBlobStorage()){
             await migrateBundledProductImages(bundledProducts);
         }
     }

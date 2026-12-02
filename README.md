@@ -1,33 +1,116 @@
-# PreBana2
+# PreBana Cosmetics
 
-## Persistent database and Vercel storage
+PreBana is an online cosmetics storefront with customer checkout, staff point of sale, and an administrator workspace. The application uses Express and EJS, MongoDB Atlas for records, and Vercel Blob for product images.
 
-All application records use MongoDB Atlas in local and Vercel deployments. Configure `MONGODB_URI` with the Atlas connection string and `MONGODB_DB_NAME` (defaults to `prebana`) in local `.env` and in the Vercel project environments. The database user in Atlas must have read/write access to the selected database. URL-encode special characters in the connection-string password, and keep the URI secret; do not commit it.
+## Features
 
-`MONGODB_DNS_SERVERS` is an optional comma-separated DNS server override for local Node.js environments where Atlas SRV queries fail; leave it unset unless needed. Vercel deployments normally use their default resolver.
+- Server-rendered storefront with product search, category filters, stock display, and shopping bag.
+- Customer accounts, order history, checkout, M-Pesa payments, and receipts.
+- Admin tools for products, customers, orders, shipping rates, staff accounts, and reports.
+- Separate admin (`/pre/admin`) and staff (`/pre/staff`) workspaces.
+- Permission-controlled staff access to POS, reports, and product viewing, addition, and editing.
+- POS sales by cash or M-Pesa, with daily sales reports and downloadable receipts.
 
-This change starts with fresh MongoDB collections and does not import existing MySQL records. Existing users, products, orders, and shipping settings remain in the old MySQL database; the app will not read or update them. The initial administrator is created from `ADMIN_EMAIL` and `ADMIN_PASSWORD`. Products are initially seeded from the bundled `src/data/data.json` only when the MongoDB products collection is empty; new product details, users, orders, shipping rates, and stock operations are stored in MongoDB. Fresh shipping settings use the built-in default rates until changed by an administrator.
+## Requirements
 
-Product image files are stored in the public Vercel Blob store `my-blob-store`, connected to the `pre-bana-cosmetics` Vercel project for production, preview, and development. MongoDB stores product data and image URLs; Blob is used for image files only. Vercel Blob uses OIDC for the project connection, so a long-lived `BLOB_READ_WRITE_TOKEN` is not required. For local Vercel development, link the project and run `vercel env pull .env.local`; do not commit the resulting credentials.
+- Node.js 22 or later
+- MongoDB Atlas database
+- Vercel Blob store for persistent product images on hosted deployments
+- Safaricom Daraja credentials if M-Pesa payments are enabled
 
-Administrators can grant staff access to POS sales, daily reports, product viewing, product addition, and product editing from the Staff panel. New accounts start with POS access only; existing staff accounts receive no permissions until an administrator assigns them. Product add/edit grants also enable catalog viewing. Permissions are stored with user accounts and checked against MongoDB on each protected request, so permission changes take effect immediately. Staff management, order management, shipping settings, and product deletion remain administrator-only.
+## Local development
 
-Set a unique, randomly generated `JWT_SECRET` in Vercel as well; the placeholder in `.env.example` is not suitable for production.
+```powershell
+npm ci
+Copy-Item .env.example .env
+npm run dev
+```
 
-To create the initial administrator, set `ADMIN_EMAIL` and `ADMIN_PASSWORD` in the deployment environment (or local ignored `.env`) before starting the app. Use a unique password; it must be 12–72 bytes. The password is stored as a bcrypt hash, and these settings do not reset an existing admin account. If the configured email belongs to a non-admin account, startup fails instead of changing its role.
+Edit `.env` with your local MongoDB connection, a unique `JWT_SECRET`, and initial admin credentials before starting the server. The app listens on `PORT` or `8080` by default and redirects `/` to `/pre/store`.
 
-Provision the MongoDB Atlas cluster and database user separately; the application creates collections and indexes as needed. Point local and Vercel environments at the same database if they should share live data. After initial setup, pushing code does not overwrite the hosted database.
+Run the test suite and source checks with:
 
-## GitHub CI and Vercel deployments
+```sh
+npm test
+```
 
-The GitHub Actions workflow in `.github/workflows/ci.yml` runs on pull requests and pushes to `main`. It installs the locked dependencies and runs `npm test`, which checks JavaScript syntax and compiles the EJS templates. Run the same check locally with `npm test`.
+Run only the JavaScript and EJS checks with:
 
-After validation succeeds on a push to `main`, the workflow triggers the Vercel Deploy Hook. Add its URL as the `VERCEL_DEPLOY_HOOK_URL` repository secret in GitHub under **Settings → Secrets and variables → Actions**. The workflow never stores the URL in the repository. Configure the hook for the production branch (`main`). Pull requests run validation but do not trigger this hook. If Vercel's automatic Git deployment also deploys pushes to `main`, disable one of the production deployment triggers to avoid duplicate builds.
+```sh
+npm run check
+```
 
-For Vercel preview and production deployments, import this GitHub repository into Vercel (or connect it in the Vercel project's **Settings → Git**) and set `main` as the production branch. Vercel then creates preview deployments for pull requests and production deployments for pushes to `main`. Configure `MONGODB_URI`, `MONGODB_DB_NAME`, and `JWT_SECRET` in the Vercel project for the appropriate deployment environments; the Blob connection supplies its own environment variables. The GitHub Actions check does not itself deploy to Vercel; require the `CI / validate` status check in GitHub branch protection if merges must wait for validation.
+Never commit `.env`, `.env.local`, database connection strings, or access tokens.
 
-## Local M-Pesa callback testing
+## Environment configuration
 
-Safaricom cannot reach a callback URL on `localhost`. When initiating STK Push from the local app, expose its port (8080 by default) with an HTTPS tunnel, then set the local `MPESA_CALLBACK_URL` to `https://<tunnel-host>/api/mpesa/callback` and restart the app. For example, `ngrok http 8080` provides a temporary HTTPS host.
+Use `.env.example` as the variable-name reference. Configure secrets in the hosting provider's environment settings for deployments.
 
-Do not point a local checkout at the Vercel callback URL unless both deployments use the same MongoDB database. Otherwise, expose the local app through an HTTPS tunnel and use that tunnel as `MPESA_CALLBACK_URL`. Start a new STK request after changing the callback URL; existing requests keep the callback URL sent with that request.
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `MONGODB_URI` | Yes | MongoDB Atlas connection string. URL-encode special characters in the password. |
+| `MONGODB_DB_NAME` | No | Database name; defaults to `prebana`. |
+| `NODE_ENV` | Deployment | Set to `production` for hosted deployments. |
+| `JWT_SECRET` | Yes in production | Long, unique secret used to sign sessions. |
+| `ADMIN_EMAIL` | Initial setup | Email for creating the first admin account. |
+| `ADMIN_PASSWORD` | Initial setup | Password for the first admin account; use 8–72 bytes. These values do not reset an existing account. |
+| `BLOB_READ_WRITE_TOKEN` | Non-Vercel hosts | Vercel Blob read-write token. Vercel supplies Blob access through its project connection. |
+| `MONGODB_MAX_POOL_SIZE` | No | MongoDB connection-pool limit; defaults to `10`. |
+| `MONGODB_DNS_SERVERS` | Local use only | Optional comma-separated DNS server IPs for local SRV lookup problems. Leave unset on hosted platforms. |
+| `MPESA_ENV` | For M-Pesa | `sandbox` or `production`. |
+| `MPESA_CONSUMER_KEY`, `MPESA_CONSUMER_SECRET` | For M-Pesa | Daraja API credentials. |
+| `MPESA_SHORT_CODE`, `MPESA_TILL_NUMBER`, `MPESA_PASSKEY` | For M-Pesa | Daraja business and STK Push settings. |
+| `MPESA_CALLBACK_URL` | For M-Pesa | Public HTTPS URL ending in `/api/mpesa/callback`. |
+| `PORT` | Usually provided by host | HTTP port; defaults to `8080` locally. |
+
+The app connects to MongoDB before opening its HTTP listener. Ensure `MONGODB_URI` is configured and that the host can resolve and reach Atlas. In Atlas, allow the deployment host's outbound IP addresses. Do not copy a local DNS override into Render or Vercel.
+
+## Data and image storage
+
+- MongoDB stores users, products, orders, shipping configuration, and inventory operations.
+- If the products collection is empty, the initial catalog is seeded from `src/data/data.json`. Other collections are not imported from MySQL or populated with sample records.
+- New database records persist across code deployments; updating the source does not overwrite existing MongoDB collections.
+- Product image files are stored in Vercel Blob. MongoDB stores the image URLs and product metadata.
+- Vercel uses its project Blob connection. On Render or another non-Vercel host, create a Blob read-write token and set `BLOB_READ_WRITE_TOKEN` in the host's environment. Without Blob configuration, local development stores uploaded images on disk, which is not durable on most hosted services.
+- Product uploads accept JPEG, PNG, WebP, and AVIF images, up to six images per upload. Vercel enforces a 4 MB combined upload limit; other hosts enforce a 5 MB per-image limit.
+
+## Deploying
+
+### Render
+
+Create a Node.js web service for this repository:
+
+- **Build command:** `npm ci`
+- **Start command:** `npm start`
+
+Set the required MongoDB and JWT variables in Render's Environment settings. Add `BLOB_READ_WRITE_TOKEN` for durable product images and configure the M-Pesa variables if needed. Render supplies `PORT`; do not hardcode a production port. Use the Render service's outbound IP information when configuring Atlas Network Access.
+
+### Vercel
+
+The Vercel configuration routes requests through `api/index.js`. Connect the repository to Vercel and configure `MONGODB_URI`, `MONGODB_DB_NAME`, and `JWT_SECRET` in the required deployment environments. Connect the Blob store to the Vercel project to provide Blob access. Configure the M-Pesa callback URL to the deployed HTTPS domain.
+
+### GitHub Actions
+
+`.github/workflows/ci.yml` runs `npm ci` and `npm test` on pull requests and pushes to `main`. On pushes to `main`, it also triggers Vercel using the `VERCEL_DEPLOY_HOOK_URL` repository secret. If deploying only to Render, update or disable that Vercel-specific workflow step.
+
+## Staff access
+
+Sign in at `/pre/admin/login`. Staff accounts are redirected to `/pre/staff`; admins use `/pre/admin`. Their sessions use separate cookies, so both workspaces can be open in separate tabs.
+
+Admins create staff accounts and grant permissions from the Staff panel. New accounts default to POS access. Product addition or editing also grants catalog viewing. Staff permissions are checked against MongoDB on protected requests; staff management, shipping settings, order management, and product deletion remain admin-only.
+
+## Project layout
+
+```text
+api/                 Vercel serverless entry point
+public/              Static assets and local development uploads
+scripts/             JavaScript and EJS validation
+src/controllers/     Request handlers
+src/data/             Initial product catalog
+src/db/               MongoDB and storage configuration
+src/models/           MongoDB-backed data stores
+src/routes/           Express routes
+src/services/         Shared domain services
+src/views/            EJS templates
+test/                 Automated tests
+```

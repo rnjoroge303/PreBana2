@@ -3,7 +3,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const productStore = require("../models/productStore");
 const { verifyRequestUser } = require("../middleware/auth");
-const { usesVercelStorage } = require("../db/storageMode");
+const { usesBlobStorage } = require("../db/storageMode");
 
 const uploadDirectory = path.join(__dirname, "..", "..", "public", "uploads", "products");
 const validCategories = new Set(["featured", "hair", "face", "body", "baby", "nails", "mens"]);
@@ -59,7 +59,7 @@ async function removeUnreferencedUploads(previousImages, products){
     );
     const obsoleteBlobImages = obsoleteImages.filter((image) => image.storage === "vercel-blob");
     await removeBlobImages(obsoleteBlobImages);
-    const obsoleteLocalImages = usesVercelStorage()
+    const obsoleteLocalImages = usesBlobStorage()
         ? []
         : obsoleteImages.filter((image) => image.url.startsWith("/uploads/products/"));
     await Promise.all(obsoleteLocalImages.map((image) => {
@@ -102,7 +102,7 @@ async function storeUploadedFiles(files, alt){
     if (!files.length){
         return [];
     }
-    if (!usesVercelStorage()){
+    if (!usesBlobStorage()){
         return files.map((file) => ({
             url: `/uploads/products/${file.filename}`,
             alt

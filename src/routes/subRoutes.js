@@ -5,7 +5,7 @@ const crypto = require('node:crypto');
 const multer = require('multer');
 const productController = require('../controllers/productController');
 const { requirePermission, requireRole } = require('../middleware/auth');
-const { usesVercelStorage } = require('../db/storageMode');
+const { isVercelDeployment, usesBlobStorage } = require('../db/storageMode');
 const router = express.Router();
 const staffRouter = express.Router();
 
@@ -16,9 +16,10 @@ const imageExtensions = {
     'image/webp': '.webp',
     'image/avif': '.avif'
 };
-const isVercelDeployment = usesVercelStorage();
-const maxUploadBytes = isVercelDeployment ? 4 * 1024 * 1024 : 5 * 1024 * 1024;
-const uploadStorage = isVercelDeployment
+const isVercel = isVercelDeployment();
+const usesBlob = usesBlobStorage();
+const maxUploadBytes = isVercel ? 4 * 1024 * 1024 : 5 * 1024 * 1024;
+const uploadStorage = usesBlob
     ? multer.memoryStorage()
     : multer.diskStorage({
         destination: (req, file, callback) => {
@@ -47,7 +48,7 @@ const upload = multer({
 function handleProductUpload(req, res, next){
     upload.array('images', 6)(req, res, (error) => {
         if (!error){
-            if (isVercelDeployment && (req.files || []).reduce((total, file) => total + file.size, 0) > maxUploadBytes){
+            if (isVercel && (req.files || []).reduce((total, file) => total + file.size, 0) > maxUploadBytes){
                 return res.status(400).json({ error: 'Combined product images must be 4 MB or smaller on Vercel.' });
             }
             return next();
@@ -55,7 +56,7 @@ function handleProductUpload(req, res, next){
         let message = error.message;
         if (error instanceof multer.MulterError){
             if (error.code === 'LIMIT_FILE_SIZE'){
-                message = `Each image must be ${isVercelDeployment ? '4' : '5'} MB or smaller.`;
+                message = `Each image must be ${isVercel ? '4' : '5'} MB or smaller.`;
             } else if (error.code === 'LIMIT_UNEXPECTED_FILE'){
                 message = 'Upload no more than six product images.';
             }
