@@ -29,7 +29,8 @@ test("admin receipt page offers thermal printing and an admin PDF download", asy
     assert.match(html, /\/pre\/store/);
     assert.match(html, /Customer page/);
     assert.match(html, /Parcel receipt/);
-    assert.match(html, /<span>Name<\/span><span>M-Pesa Payer<\/span>/);
+    assert.doesNotMatch(html, /<span>Name<\/span><span>M-Pesa Payer<\/span>/);
+    assert.match(html, /<span>M-Pesa phone<\/span><span>\+254700000000<\/span>/);
     assert.match(html, /<span>Recipient<\/span><span>Customer<\/span>/);
     assert.match(html, /PENDING/);
     assert.match(html, /Order total: KSh 10/);

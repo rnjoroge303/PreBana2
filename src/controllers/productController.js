@@ -5,8 +5,6 @@ const productStore = require("../models/productStore");
 const { verifyRequestUser } = require("../middleware/auth");
 const { usesVercelStorage } = require("../db/storageMode");
 
-const dataDirectory = path.join(__dirname, "..", "data");
-const dataFile = path.join(dataDirectory, "data.json");
 const uploadDirectory = path.join(__dirname, "..", "..", "public", "uploads", "products");
 const validCategories = new Set(["featured", "hair", "face", "body", "baby", "nails", "mens"]);
 const imageExtensions = {
@@ -30,27 +28,8 @@ function generateProductId(products = []){
     return productId;
 }
 
-async function readProductState(){
-    try{
-        const contents = await fs.readFile(dataFile, "utf8");
-        const data = JSON.parse(contents);
-        return {
-            products: Array.isArray(data) ? data : Array.isArray(data.products) ? data.products : [],
-            inventoryOperations: Array.isArray(data.inventoryOperations) ? data.inventoryOperations : []
-        };
-    } catch(error){
-        if (error.code === "ENOENT"){
-            return { products: [], inventoryOperations: [] };
-        }
-        throw error;
-    }
-}
-
 async function readProducts(){
-    if (usesVercelStorage()){
-        return productStore.readProducts();
-    }
-    return (await readProductState()).products;
+    return productStore.readProducts();
 }
 
 async function removeUploadedFiles(files){
@@ -153,66 +132,13 @@ async function storeUploadedFiles(files, alt){
     }
 }
 
-async function persistProducts(products, inventoryOperations){
-    await fs.mkdir(dataDirectory, { recursive: true });
-    const temporaryFile = `${dataFile}.${crypto.randomUUID()}.tmp`;
-    await fs.writeFile(temporaryFile, JSON.stringify({ products, inventoryOperations }, null, 2), "utf8");
-    await fs.rename(temporaryFile, dataFile);
-}
-
-function getLocalInventoryOperationResult(operations, operation){
-    if (!operation){
-        return null;
-    }
-    const existing = operations.find((entry) => entry.orderId === operation.orderId);
-    if (operation.action === "reserve"){
-        if (existing?.status === "reserved"){
-            return { alreadyApplied: true, skipWrite: true };
-        }
-        if (existing?.status === "restored"){
-            return { error: "Inventory for this order has already been returned.", skipWrite: true };
-        }
-    } else if (operation.action === "restore" && existing?.status !== "reserved"){
-        return { alreadyApplied: true, skipWrite: true };
-    }
-    return null;
-}
-
-function updateLocalInventoryOperation(operations, operation){
-    if (!operation){
-        return;
-    }
-    const existing = operations.find((entry) => entry.orderId === operation.orderId);
-    if (existing){
-        existing.status = operation.action === "restore" ? "restored" : "reserved";
-    } else {
-        operations.push({ orderId: operation.orderId, status: "reserved" });
-    }
-}
-
 function queueProductChange(change, inventoryOperation = null){
     const writeOperation = writeQueue.then(async () => {
-        if (usesVercelStorage()){
-            const result = await productStore.changeProducts(change, inventoryOperation);
-            if (result.previousImages){
-                await removeUnreferencedUploads(result.previousImages, result.products);
-            }
-            return result;
-        }
-        const state = await readProductState();
-        const priorOperation = getLocalInventoryOperationResult(state.inventoryOperations, inventoryOperation);
-        if (priorOperation){
-            return { ...priorOperation, productsCount: state.products.length };
-        }
-        const result = change(state.products);
-        if (!result.skipWrite){
-            updateLocalInventoryOperation(state.inventoryOperations, inventoryOperation);
-            await persistProducts(state.products, state.inventoryOperations);
-        }
+        const result = await productStore.changeProducts(change, inventoryOperation);
         if (result.previousImages){
-            await removeUnreferencedUploads(result.previousImages, state.products);
+            await removeUnreferencedUploads(result.previousImages, result.products);
         }
-        return { ...result, productsCount: state.products.length };
+        return result;
     });
 
     writeQueue = writeOperation.catch(() => {});

@@ -167,6 +167,7 @@ router.get('/admin/staff', requireRole('admin'), async (req, res, next) => {
 });
 router.post('/admin/staff', requireRole('admin'), authController.createStaffAccount);
 router.put('/admin/staff/:id/permissions', requireRole('admin'), authController.updateStaffPermissions);
+router.delete('/admin/staff/:id', requireRole('admin'), authController.deleteStaffAccount);
 router.get('/admin/shipping', requireRole('admin'), shippingController.listShippingRates);
 router.put('/admin/shipping', requireRole('admin'), shippingController.updateShippingRates);
 router.get('/admin/orders/payment-status', requireRole('admin'), async (req, res, next) => {

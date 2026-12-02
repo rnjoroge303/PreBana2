@@ -32,7 +32,7 @@
         <div class="tableToolbar"><div><h3>Staff</h3><p id="staffCount"><%= staff.length %> accounts</p></div></div>
         <div class="tableScroll">
             <table class="dataTable">
-                <thead><tr><th>Email</th><th>Created</th><th>Permissions</th><th></th></tr></thead>
+                <thead><tr><th>Email</th><th>Created</th><th>Permissions</th><th>Actions</th></tr></thead>
                 <tbody id="staffTableBody">
                     <% staff.forEach((member)=> { %>
                         <tr data-staff-id="<%= member.id %>">
@@ -43,7 +43,10 @@
                                     <label><input type="checkbox" name="permissions" value="<%= permission.id %>" <%= member.permissions.includes(permission.id) ? "checked" : "" %>><span><%= permission.label %></span></label>
                                 <% }); %>
                             </div></td>
-                            <td><button class="secondaryAction" type="button" data-save-staff-permissions>Save</button></td>
+                            <td><div class="rowActions">
+                                <button class="secondaryAction" type="button" data-save-staff-permissions>Save</button>
+                                <button class="rowAction rowActionDanger" type="button" data-delete-staff>Delete</button>
+                            </div></td>
                         </tr>
                     <% }); %>
                     <% if (!staff.length) { %><tr id="staffEmptyRow"><td colspan="4">No staff accounts yet.</td></tr><% } %>
@@ -96,6 +99,40 @@
             }
         });
         tableBody.addEventListener("click", async (event) => {
+            const deleteButton = event.target.closest("[data-delete-staff]");
+            if (deleteButton){
+                const row = deleteButton.closest("[data-staff-id]");
+                const email = row.cells[0].textContent.trim();
+                if (!window.confirm(`Delete the staff account for ${email}? This cannot be undone.`)) return;
+                deleteButton.disabled = true;
+                feedback.textContent = `Deleting ${email}...`;
+                feedback.classList.remove("formFeedbackError");
+                try{
+                    const response = await fetch(`/pre/admin/staff/${encodeURIComponent(row.dataset.staffId)}`, {
+                        method: "DELETE"
+                    });
+                    const result = await response.json();
+                    if (!response.ok) throw new Error(result.error || "Could not delete staff account.");
+                    row.remove();
+                    const remainingStaff = tableBody.querySelectorAll("[data-staff-id]").length;
+                    document.getElementById("staffCount").textContent = `${remainingStaff} accounts`;
+                    if (!remainingStaff){
+                        const emptyRow = document.createElement("tr");
+                        emptyRow.id = "staffEmptyRow";
+                        const emptyCell = document.createElement("td");
+                        emptyCell.colSpan = 4;
+                        emptyCell.textContent = "No staff accounts yet.";
+                        emptyRow.append(emptyCell);
+                        tableBody.append(emptyRow);
+                    }
+                    feedback.textContent = `Deleted the staff account for ${email}.`;
+                } catch(error){
+                    feedback.textContent = error.message;
+                    feedback.classList.add("formFeedbackError");
+                    deleteButton.disabled = false;
+                }
+                return;
+            }
             const buttonToSave = event.target.closest("[data-save-staff-permissions]");
             if (!buttonToSave) return;
             const row = buttonToSave.closest("[data-staff-id]");

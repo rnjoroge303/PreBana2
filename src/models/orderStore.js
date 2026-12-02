@@ -1,148 +1,111 @@
-let databaseInitialization;
+const { getDb, withMongoTransaction } = require("../db/db");
 
-function getPool() {
-    return require("../db/db");
+const ordersCollectionName = "orders";
+
+async function getOrdersCollection(){
+    const db = await getDb();
+    return db.collection(ordersCollectionName);
 }
 
-function toMysqlDate(value) {
-    const date = new Date(value || Date.now());
-    return Number.isNaN(date.getTime()) ? new Date() : date;
+function toOrderDocument(order){
+    const id = String(order.id);
+    return { ...order, id, _id: id };
 }
 
-async function insertDatabaseOrders(executor, orders) {
-    for (const order of orders) {
-        await executor.execute(
-            "INSERT INTO prebana_orders (id, created_at, payload) VALUES (?, ?, ?)",
-            [order.id, toMysqlDate(order.createdAt), JSON.stringify(order)]
-        );
+function fromOrderDocument(document){
+    if (!document){
+        return null;
     }
+    const { _id, ...order } = document;
+    return { ...order, id: String(order.id || _id) };
 }
 
-async function readDatabaseOrders(executor) {
-    const [rows] = await executor.execute(
-        "SELECT payload FROM prebana_orders ORDER BY created_at DESC, id DESC"
-    );
-    return rows.map((row) => typeof row.payload === "string" ? JSON.parse(row.payload) : row.payload);
+async function readOrders(){
+    const collection = await getOrdersCollection();
+    const documents = await collection.find({}).sort({ createdAt: -1, id: -1 }).toArray();
+    return documents.map(fromOrderDocument);
 }
 
-async function initializeDatabase() {
-    const pool = getPool();
-    await pool.query(`
-        CREATE TABLE IF NOT EXISTS prebana_orders (
-            id VARCHAR(64) NOT NULL PRIMARY KEY,
-            created_at DATETIME(3) NOT NULL,
-            payload JSON NOT NULL
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-    `);
-    await pool.query(`
-        CREATE TABLE IF NOT EXISTS prebana_order_store_lock (
-            id TINYINT NOT NULL PRIMARY KEY
-        ) ENGINE=InnoDB
-    `);
-    await pool.execute("INSERT IGNORE INTO prebana_order_store_lock (id) VALUES (1)");
+function createOrder(order){
+    return (async () => {
+        const collection = await getOrdersCollection();
+        await collection.insertOne(toOrderDocument(order));
+        return order;
+    })();
 }
 
-async function ensureDatabaseInitialized() {
-    if (!databaseInitialization) {
-        databaseInitialization = initializeDatabase().catch((error) => {
-            databaseInitialization = null;
-            throw error;
-        });
-    }
-    await databaseInitialization;
-}
-
-async function changeDatabaseOrders(change) {
-    await ensureDatabaseInitialized();
-    const connection = await getPool().getConnection();
-    let transactionStarted = false;
-    try {
-        await connection.beginTransaction();
-        transactionStarted = true;
-        await connection.execute("SELECT id FROM prebana_order_store_lock WHERE id = 1 FOR UPDATE");
-        const orders = await readDatabaseOrders(connection);
-        const result = await change(orders);
-        if (!result.skipWrite) {
-            await connection.execute("DELETE FROM prebana_orders");
-            await insertDatabaseOrders(connection, orders);
+function updateOrder(orderId, change){
+    return withMongoTransaction(async (session) => {
+        const collection = await getOrdersCollection();
+        const id = String(orderId);
+        const document = await collection.findOne({ _id: id }, { session });
+        if (!document){
+            return null;
         }
-        await connection.commit();
-        transactionStarted = false;
-        return result.value;
-    } catch (error) {
-        if (transactionStarted) {
-            try {
-                await connection.rollback();
-            } catch (rollbackError) {
-                throw new AggregateError([error, rollbackError], "Order change failed and its transaction could not be rolled back.");
-            }
-        }
-        throw error;
-    } finally {
-        connection.release();
-    }
-}
-
-async function readOrders() {
-    await ensureDatabaseInitialized();
-    return readDatabaseOrders(getPool());
-}
-
-function changeOrders(change) {
-    return changeDatabaseOrders(change);
-}
-
-function createOrder(order) {
-    return changeOrders((orders) => {
-        orders.unshift(order);
-        return { value: order };
-    });
-}
-
-function updateOrder(orderId, change) {
-    return changeOrders(async (orders) => {
-        const order = orders.find((entry) => entry.id === String(orderId));
-        if (!order) {
-            return { value: null, skipWrite: true };
-        }
+        const order = fromOrderDocument(document);
         const updatedOrder = await change(order);
-        if (!updatedOrder) {
-            return { value: null, skipWrite: true };
+        if (!updatedOrder){
+            return null;
         }
-        return { value: updatedOrder };
+        await collection.replaceOne({ _id: id }, toOrderDocument(updatedOrder), { session });
+        return updatedOrder;
     });
 }
 
-function updateOrderByCheckoutRequest(checkoutRequestId, change) {
-    return changeOrders(async (orders) => {
+function updateOrderByCheckoutRequest(checkoutRequestId, change){
+    return withMongoTransaction(async (session) => {
+        const collection = await getOrdersCollection();
         const requestId = String(checkoutRequestId);
-        const order = orders.find((entry) => entry.mpesa?.checkoutRequestId === requestId
-            || entry.mpesa?.checkoutRequestIds?.includes(requestId));
-        if (!order) {
-            return { value: null, skipWrite: true };
+        const document = await collection.findOne({
+            $or: [
+                { "mpesa.checkoutRequestId": requestId },
+                { "mpesa.checkoutRequestIds": requestId }
+            ]
+        }, { session });
+        if (!document){
+            return null;
         }
-        return { value: await change(order) || order };
+        const order = fromOrderDocument(document);
+        const updatedOrder = await change(order);
+        if (!updatedOrder){
+            return null;
+        }
+        await collection.replaceOne(
+            { _id: String(document._id) },
+            toOrderDocument(updatedOrder),
+            { session }
+        );
+        return updatedOrder;
     });
 }
 
-function deleteOrder(orderId, canDelete = () => true) {
-    return changeOrders((orders) => {
-        const index = orders.findIndex((entry) => entry.id === String(orderId));
-        if (index < 0 || !canDelete(orders[index])) {
-            return { value: null, skipWrite: true };
+function deleteOrder(orderId, canDelete = () => true){
+    return withMongoTransaction(async (session) => {
+        const collection = await getOrdersCollection();
+        const id = String(orderId);
+        const document = await collection.findOne({ _id: id }, { session });
+        if (!document){
+            return null;
         }
-        const [order] = orders.splice(index, 1);
-        return { value: order };
+        const order = fromOrderDocument(document);
+        if (!await canDelete(order)){
+            return null;
+        }
+        await collection.deleteOne({ _id: id }, { session });
+        return order;
     });
 }
 
-function restoreOrder(order) {
-    return changeOrders((orders) => {
-        if (!orders.some((entry) => entry.id === order.id)) {
-            orders.unshift(order);
-        }
-        return { value: order };
-    });
+async function restoreOrder(order){
+    const collection = await getOrdersCollection();
+    const document = toOrderDocument(order);
+    const { _id, ...fields } = document;
+    await collection.updateOne(
+        { _id },
+        { $setOnInsert: fields },
+        { upsert: true }
+    );
+    return order;
 }
 
 module.exports = {

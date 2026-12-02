@@ -63,7 +63,7 @@ const initiateStkPush = async ({ phoneNumber, amount, accountReference, transact
         throw new Error('M-Pesa callback URL must use HTTPS');
     }
     if (!usesVercelStorage() && parsedCallbackUrl.hostname.endsWith('.vercel.app')) {
-        console.warn('[M-Pesa STK] This app is running locally but the callback points to a separate Vercel deployment. The local order file will not be shared; use an HTTPS tunnel to this app.');
+        console.warn('[M-Pesa STK] This app is running locally but the callback points to a separate Vercel deployment. Ensure both deployments use the same MongoDB database so the callback can update the order.');
     }
 
     const normalizedPhone = formatPhoneNumber(phoneNumber);

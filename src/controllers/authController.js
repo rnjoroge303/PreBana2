@@ -6,9 +6,10 @@ const {
     parseStaffPermissions,
     validateStaffPermissions
 } = require("../services/staffPermissions");
+const { getDb } = require("../db/db");
 
 const bcryptRounds = 12;
-let databaseStorePromise;
+let usersCollectionPromise;
 
 function normalizeRole(value){
     const role = String(value || "").trim().toLowerCase();
@@ -35,89 +36,66 @@ function getAdminBootstrapConfig(){
     return { email, password };
 }
 
-async function getDatabasePool(){
-    if (!databaseStorePromise){
-        databaseStorePromise = (async () => {
-            const pool = require("../db/db");
-            await pool.query(`
-                CREATE TABLE IF NOT EXISTS prebana_users (
-                    id VARCHAR(36) NOT NULL PRIMARY KEY,
-                    email VARCHAR(254) NOT NULL,
-                    role VARCHAR(16) NOT NULL,
-                    password_hash VARCHAR(255) NOT NULL,
-                    created_at DATETIME NOT NULL,
-                    permissions JSON NULL,
-                    UNIQUE KEY uq_prebana_users_email (email)
-                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-            `);
-
-            const [permissionColumns] = await pool.query(
-                "SHOW COLUMNS FROM prebana_users LIKE 'permissions'"
-            );
-            if (!permissionColumns.length) {
-                try {
-                    await pool.query("ALTER TABLE prebana_users ADD COLUMN permissions JSON NULL");
-                } catch (error) {
-                    if (error.code !== "ER_DUP_FIELDNAME") {
-                        throw error;
-                    }
-                }
-            }
-            await pool.execute(
-                "UPDATE prebana_users SET permissions = JSON_ARRAY() WHERE role = 'staff' AND permissions IS NULL"
-            );
-            await provisionDatabaseAdmin(pool);
-            return pool;
+async function getUsersCollection(){
+    if (!usersCollectionPromise){
+        usersCollectionPromise = (async () => {
+            const db = await getDb();
+            const collection = db.collection("users");
+            await collection.createIndex({ email: 1 }, { unique: true });
+            await provisionDatabaseAdmin(collection);
+            return collection;
         })().catch((error) => {
-            databaseStorePromise = null;
+            usersCollectionPromise = null;
             throw error;
         });
     }
-    return databaseStorePromise;
+    return usersCollectionPromise;
 }
 
-async function provisionDatabaseAdmin(pool){
+async function provisionDatabaseAdmin(collection){
     const bootstrap = getAdminBootstrapConfig();
     if (!bootstrap){
         return;
     }
-    const [existingUsers] = await pool.execute(
-        "SELECT role FROM prebana_users WHERE email = ?",
-        [bootstrap.email]
+    const existingUser = await collection.findOne(
+        { email: bootstrap.email },
+        { projection: { role: 1 } }
     );
-    if (existingUsers.length){
-        if (normalizeRole(existingUsers[0].role) !== "admin"){
+    if (existingUser){
+        if (normalizeRole(existingUser.role) !== "admin"){
             throw new Error("ADMIN_EMAIL is already registered as a non-admin user.");
         }
         return;
     }
 
-    await pool.execute(
-        `INSERT IGNORE INTO prebana_users (id, email, role, password_hash, created_at)
-         VALUES (?, ?, 'admin', ?, ?)`,
-        [
-            crypto.randomUUID(),
-            bootstrap.email,
-            await bcrypt.hash(bootstrap.password, bcryptRounds),
-            new Date()
-        ]
+    try{
+        await collection.insertOne({
+            _id: crypto.randomUUID(),
+            email: bootstrap.email,
+            role: "admin",
+            passwordHash: await bcrypt.hash(bootstrap.password, bcryptRounds),
+            createdAt: new Date(),
+            permissions: []
+        });
+    } catch(error){
+        if (error.code !== 11000){
+            throw error;
+        }
+    }
+    const createdUser = await collection.findOne(
+        { email: bootstrap.email },
+        { projection: { role: 1 } }
     );
-    const [createdUsers] = await pool.execute(
-        "SELECT role FROM prebana_users WHERE email = ?",
-        [bootstrap.email]
-    );
-    if (!createdUsers.length || normalizeRole(createdUsers[0].role) !== "admin"){
+    if (!createdUser || normalizeRole(createdUser.role) !== "admin"){
         throw new Error("Could not provision the configured administrator account.");
     }
 }
 
 async function readUsers(){
-    const pool = await getDatabasePool();
-    const [users] = await pool.execute(
-        "SELECT id, email, role, password_hash AS passwordHash, created_at AS createdAt, permissions FROM prebana_users"
-    );
+    const collection = await getUsersCollection();
+    const users = await collection.find({}).toArray();
     return users.map((user) => ({
-        id: user.id,
+        id: String(user._id),
         email: normalizeEmail(user.email),
         role: normalizeRole(user.role),
         passwordHash: user.passwordHash,
@@ -127,32 +105,28 @@ async function readUsers(){
 }
 
 async function getStaffPermissions(userId){
-    const pool = await getDatabasePool();
-    const [rows] = await pool.execute(
-        "SELECT permissions FROM prebana_users WHERE id = ? AND role = 'staff'",
-        [String(userId)]
+    const collection = await getUsersCollection();
+    const user = await collection.findOne(
+        { _id: String(userId), role: "staff" },
+        { projection: { permissions: 1 } }
     );
-    return parseStaffPermissions(rows[0]?.permissions);
+    return parseStaffPermissions(user?.permissions);
 }
 
 async function createDatabaseUser(user){
-    const pool = await getDatabasePool();
+    const collection = await getUsersCollection();
     try{
-        await pool.execute(
-            `INSERT INTO prebana_users (id, email, role, password_hash, created_at, permissions)
-             VALUES (?, ?, ?, ?, ?, ?)`,
-            [
-                user.id,
-                user.email,
-                user.role,
-                user.passwordHash,
-                new Date(user.createdAt),
-                user.role === "staff" ? JSON.stringify(user.permissions) : null
-            ]
-        );
+        await collection.insertOne({
+            _id: user.id,
+            email: user.email,
+            role: user.role,
+            passwordHash: user.passwordHash,
+            createdAt: new Date(user.createdAt),
+            permissions: user.role === "staff" ? user.permissions : []
+        });
         return { user };
     } catch(error){
-        if (error.code === "ER_DUP_ENTRY"){
+        if (error.code === 11000){
             return { duplicate: true, skipWrite: true };
         }
         throw error;
@@ -160,7 +134,7 @@ async function createDatabaseUser(user){
 }
 
 async function initializeUserStore(){
-    await getDatabasePool();
+    await getUsersCollection();
 }
 
 function landingForRole(role){
@@ -261,24 +235,35 @@ async function updateStaffPermissions(req, res, next){
         if (permissionResult.error){
             return res.status(400).json({ error: permissionResult.error });
         }
-        const pool = await getDatabasePool();
-        const [staff] = await pool.execute(
-            "SELECT id FROM prebana_users WHERE id = ? AND role = 'staff'",
-            [String(req.params.id)]
+        const collection = await getUsersCollection();
+        const result = await collection.updateOne(
+            { _id: String(req.params.id), role: "staff" },
+            { $set: { permissions: permissionResult.permissions } }
         );
-        if (!staff.length){
+        if (!result.matchedCount){
             return res.status(404).json({ error: "Staff account not found." });
         }
-        await pool.execute(
-            "UPDATE prebana_users SET permissions = ? WHERE id = ? AND role = 'staff'",
-            [JSON.stringify(permissionResult.permissions), String(req.params.id)]
-        );
         return res.json({
             staff: {
                 id: String(req.params.id),
                 permissions: permissionResult.permissions
             }
         });
+    } catch(error){
+        return next(error);
+    }
+}
+
+async function deleteStaffAccount(req, res, next){
+    try{
+        const collection = await getUsersCollection();
+        const result = await collection.deleteOne(
+            { _id: String(req.params.id), role: "staff" }
+        );
+        if (!result.deletedCount){
+            return res.status(404).json({ error: "Staff account not found." });
+        }
+        return res.json({ deleted: true });
     } catch(error){
         return next(error);
     }
@@ -357,6 +342,7 @@ function logout(req, res){
 module.exports = {
     initializeUserStore,
     createStaffAccount,
+    deleteStaffAccount,
     loginAdmin,
     loginClient,
     logout,

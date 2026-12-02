@@ -1,142 +1,122 @@
-const pool = require('../db/db');
+const crypto = require("node:crypto");
+const { getDb } = require("../db/db");
 
-const initializePaymentsTable = async () => {
-    await pool.query(`
-        CREATE TABLE IF NOT EXISTS payments (
-            id INT AUTO_INCREMENT PRIMARY KEY,
-            user_id INT NOT NULL,
-            order_id INT NOT NULL,
-            amount DECIMAL(10, 2) NOT NULL,
-            payment_method VARCHAR(50) NOT NULL,
-            phone_number VARCHAR(30),
-            shipping_phone VARCHAR(30),
-            recipient_name VARCHAR(150),
-            shipping_location VARCHAR(255),
-            checkout_request_id VARCHAR(100),
-            merchant_request_id VARCHAR(100),
-            mpesa_receipt VARCHAR(100),
-            status VARCHAR(30) DEFAULT 'pending',
-            result_code INT,
-            result_description VARCHAR(255),
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            FOREIGN KEY (order_id) REFERENCES orders(id)
-        )
-    `);
+async function getPaymentsCollection(){
+    const db = await getDb();
+    return db.collection("legacyPayments");
+}
 
-    const [columns] = await pool.query('SHOW COLUMNS FROM payments');
-    const names = new Set(columns.map((column) => column.Field));
-    const migrations = {
-        checkout_request_id: 'VARCHAR(100)',
-        merchant_request_id: 'VARCHAR(100)',
-        mpesa_receipt: 'VARCHAR(100)',
-        status: "VARCHAR(30) DEFAULT 'pending'",
-        result_code: 'INT',
-        result_description: 'VARCHAR(255)'
-    };
+async function getOrdersCollection(){
+    const db = await getDb();
+    return db.collection("legacyOrders");
+}
 
-    for (const [name, definition] of Object.entries(migrations)) {
-        if (!names.has(name)) {
-            await pool.query(`ALTER TABLE payments ADD COLUMN ${name} ${definition}`);
-        }
+function fromPaymentDocument(document){
+    if (!document){
+        return null;
     }
-};
+    const { _id, ...payment } = document;
+    return { ...payment, id: String(payment.id || _id) };
+}
 
-initializePaymentsTable().catch((error) => {
-    console.error('Error creating payments table:', error);
-});
-
-// Payment model functions
 const createPayment = async (paymentInfo) => {
-    await initializePaymentsTable();
-
     if (!paymentInfo.userId || !paymentInfo.orderId) {
-        throw new Error('User ID and order ID are required');
+        throw new Error("User ID and order ID are required");
     }
-
     if (!Number.isFinite(Number(paymentInfo.amount)) || Number(paymentInfo.amount) <= 0) {
-        throw new Error('A valid payment amount is required');
+        throw new Error("A valid payment amount is required");
     }
 
-    const [result] = await pool.execute(
-        `INSERT INTO payments (
-            user_id,
-            order_id,
-            amount,
-            payment_method,
-            phone_number,
-            shipping_phone,
-            recipient_name,
-            shipping_location,
-            checkout_request_id,
-            merchant_request_id,
-            mpesa_receipt,
-            status,
-            result_code,
-            result_description
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-            paymentInfo.userId ?? null,
-            paymentInfo.orderId ?? null,
-            paymentInfo.amount ?? null,
-            paymentInfo.paymentMethod ?? 'M-pesa',
-            paymentInfo.phoneNumber ?? null,
-            paymentInfo.shippingPhone ?? null,
-            paymentInfo.recipientName ?? null,
-            paymentInfo.shippingLocation ?? null,
-            paymentInfo.checkoutRequestId ?? null,
-            paymentInfo.merchantRequestId ?? null,
-            paymentInfo.mpesaReceipt ?? null,
-            paymentInfo.status ?? 'pending',
-            paymentInfo.resultCode ?? null,
-            paymentInfo.resultDescription ?? null
-        ]
-    );
-    return result;
+    const id = crypto.randomUUID();
+    const collection = await getPaymentsCollection();
+    await collection.insertOne({
+        _id: id,
+        id,
+        user_id: paymentInfo.userId,
+        order_id: String(paymentInfo.orderId),
+        amount: Number(paymentInfo.amount),
+        payment_method: paymentInfo.paymentMethod ?? "M-pesa",
+        phone_number: paymentInfo.phoneNumber ?? null,
+        shipping_phone: paymentInfo.shippingPhone ?? null,
+        recipient_name: paymentInfo.recipientName ?? null,
+        shipping_location: paymentInfo.shippingLocation ?? null,
+        checkout_request_id: paymentInfo.checkoutRequestId ?? null,
+        merchant_request_id: paymentInfo.merchantRequestId ?? null,
+        mpesa_receipt: paymentInfo.mpesaReceipt ?? null,
+        status: paymentInfo.status ?? "pending",
+        result_code: paymentInfo.resultCode ?? null,
+        result_description: paymentInfo.resultDescription ?? null,
+        created_at: new Date()
+    });
+    return { insertId: id };
 };
 
 const getPayment = async (paymentId) => {
-    const [rows] = await pool.execute('SELECT * FROM payments WHERE id = ?', [paymentId]);
-    return rows[0];
+    const collection = await getPaymentsCollection();
+    return fromPaymentDocument(await collection.findOne({ _id: String(paymentId) }));
 };
 
 const setPaymentStkDetails = async (paymentId, details) => {
-    await pool.execute(
-        `UPDATE payments
-         SET checkout_request_id = ?, merchant_request_id = ?, status = 'pending'
-         WHERE id = ?`,
-        [details.CheckoutRequestID ?? null, details.MerchantRequestID ?? null, paymentId]
+    const collection = await getPaymentsCollection();
+    await collection.updateOne(
+        { _id: String(paymentId) },
+        {
+            $set: {
+                checkout_request_id: details.CheckoutRequestID ?? null,
+                merchant_request_id: details.MerchantRequestID ?? null,
+                status: "pending"
+            }
+        }
     );
 };
 
 const updatePaymentByCheckoutRequest = async (checkoutRequestId, updates) => {
-    await pool.execute(
-        `UPDATE payments
-         SET status = ?, result_code = ?, result_description = ?, mpesa_receipt = ?
-         WHERE checkout_request_id = ?`,
-        [updates.status ?? 'pending', updates.resultCode ?? null, updates.resultDescription ?? null, updates.receipt ?? null, checkoutRequestId]
+    const collection = await getPaymentsCollection();
+    await collection.updateOne(
+        { checkout_request_id: String(checkoutRequestId) },
+        {
+            $set: {
+                status: updates.status ?? "pending",
+                result_code: updates.resultCode ?? null,
+                result_description: updates.resultDescription ?? null,
+                mpesa_receipt: updates.receipt ?? null
+            }
+        }
     );
 };
 
 const getPaymentByCheckoutRequest = async (checkoutRequestId) => {
-    const [rows] = await pool.execute(
-        'SELECT * FROM payments WHERE checkout_request_id = ?',
-        [checkoutRequestId]
-    );
-    return rows[0];
+    const collection = await getPaymentsCollection();
+    return fromPaymentDocument(await collection.findOne({
+        checkout_request_id: String(checkoutRequestId)
+    }));
 };
 
 const getConfirmedInvoiceByCheckoutRequest = async (checkoutRequestId) => {
-    const [rows] = await pool.execute(
-        `SELECT p.*, o.product_id, o.quantity, o.total_price,
-                o.recipient_name AS order_recipient_name,
-                o.shipping_phone AS order_shipping_phone,
-                o.shipping_location AS order_shipping_location
-         FROM payments p
-         JOIN orders o ON o.id = p.order_id
-         WHERE p.checkout_request_id = ? AND p.status = 'confirmed'`,
-        [checkoutRequestId]
-    );
-    return rows[0];
+    const payments = await getPaymentsCollection();
+    const payment = await payments.findOne({
+        checkout_request_id: String(checkoutRequestId),
+        status: "confirmed"
+    });
+    if (!payment){
+        return null;
+    }
+    const orders = await getOrdersCollection();
+    const order = await orders.findOne({ _id: String(payment.order_id) });
+    if (!order){
+        return null;
+    }
+    const { _id: paymentDocumentId, ...paymentFields } = payment;
+    return {
+        ...paymentFields,
+        id: String(payment.id || paymentDocumentId),
+        product_id: order.product_id,
+        quantity: order.quantity,
+        total_price: order.total_price,
+        order_recipient_name: order.recipient_name,
+        order_shipping_phone: order.shipping_phone,
+        order_shipping_location: order.shipping_location
+    };
 };
 
 module.exports = {

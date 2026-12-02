@@ -20,12 +20,6 @@ function formatDate(value) {
         : date.toLocaleString("en-KE", { dateStyle: "medium", timeStyle: "short" });
 }
 
-function maskPhone(value) {
-    const phone = String(value || "");
-    if (phone.length < 7) return phone || "—";
-    return `${phone.slice(0, 3)}${"*".repeat(phone.length - 6)}${phone.slice(-3)}`;
-}
-
 function formatPaymentStatus(order) {
     const labels = {
         paid: "PAID",
@@ -41,6 +35,7 @@ function formatPaymentStatus(order) {
 
 function buildThermalReceiptHtml(order, options = {}) {
     const items = Array.isArray(order.items) ? order.items : [];
+    const paymentPhone = order.paymentPhone || order.customer?.phone || "—";
     const rows = items.map((item) => `
         <tr>
             <td>${escapeHtml(item.name || "Product")} × ${Number(item.quantity || 0)}</td>
@@ -97,8 +92,7 @@ function buildThermalReceiptHtml(order, options = {}) {
     <div class="line"><span>M-Pesa code</span><strong>${escapeHtml(order.mpesa?.receipt || order.paymentReference || "—")}</strong></div>
     ${order.salesChannel === "physical" ? `<div class="line"><span>Sold by</span><span>${escapeHtml(order.soldBy?.email || order.soldBy?.userId || "—")}</span></div>` : ""}
     <p class="section">Paid by</p>
-    <div class="line"><span>Name</span><span>${escapeHtml(order.mpesa?.payerName || order.customer?.name || "—")}</span></div>
-    <div class="line"><span>M-Pesa phone</span><span>${escapeHtml(maskPhone(order.paymentPhone || order.customer?.phone))}</span></div>
+    <div class="line"><span>M-Pesa phone</span><span>${escapeHtml(paymentPhone)}</span></div>
     <p class="section">Delivery</p>
     <div class="line"><span>Recipient</span><span>${escapeHtml(order.customer?.name || "—")}</span></div>
     <div class="line"><span>Phone</span><span>${escapeHtml(order.customer?.phone || "—")}</span></div>
@@ -167,6 +161,7 @@ function buildThermalReceiptPdf(order, options = {}) {
         }
     };
     const items = Array.isArray(order.items) ? order.items : [];
+    const paymentPhone = order.paymentPhone || order.customer?.phone || "—";
     const receiptCode = order.mpesa?.receipt || order.paymentReference || "—";
 
     addLine("PreBana Cosmetics", { bold: true, size: 14, gap: 2, maxLength: 30 });
@@ -181,8 +176,7 @@ function buildThermalReceiptPdf(order, options = {}) {
     }
     addLine("--------------------------------------");
     addLine("PAID BY", { bold: true, size: 9, gap: 2 });
-    addLine(`Name: ${order.mpesa?.payerName || order.customer?.name || "—"}`);
-    addLine(`M-Pesa phone: ${maskPhone(order.paymentPhone || order.customer?.phone)}`);
+    addLine(`M-Pesa phone: ${paymentPhone}`);
     addLine("--------------------------------------");
     addLine("DELIVERY", { bold: true, size: 9, gap: 2 });
     addLine(`Recipient: ${order.customer?.name || "—"}`);

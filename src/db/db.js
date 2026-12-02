@@ -1,56 +1,46 @@
-const db = require('mysql2/promise');
-const { usesVercelStorage } = require('./storageMode');
+const { MongoClient } = require("mongodb");
 
-function parseMysqlUri(value) {
-  let uri;
-  try {
-    uri = new URL(value);
-  } catch {
-    throw new Error('MYSQL_ADDON_URI must be a valid MySQL connection URL');
-  }
-  if (uri.protocol !== 'mysql:' && uri.protocol !== 'mysql2:') {
-    throw new Error('MYSQL_ADDON_URI must use the mysql:// or mysql2:// protocol');
-  }
+let client;
+let connection;
 
-  const database = decodeURIComponent(uri.pathname.replace(/^\/+/, ''));
-  const port = uri.port ? Number(uri.port) : 3306;
-  if (!uri.hostname || !uri.username || !uri.password || !database
-    || !Number.isInteger(port) || port < 1 || port > 65535) {
-    throw new Error('MYSQL_ADDON_URI must include a host, port, database, username, and password');
-  }
-
-  return {
-    host: uri.hostname,
-    port,
-    user: decodeURIComponent(uri.username),
-    password: decodeURIComponent(uri.password),
-    database
-  };
+function getMongoClient(){
+    const uri = process.env.MONGODB_URI;
+    if (!uri){
+        throw new Error("MONGODB_URI must be configured.");
+    }
+    if (!client){
+        client = new MongoClient(uri, {
+            maxPoolSize: Number(process.env.MONGODB_MAX_POOL_SIZE) || 10,
+            minPoolSize: 0
+        });
+    }
+    return client;
 }
 
-const uriConfig = process.env.MYSQL_ADDON_URI
-  ? parseMysqlUri(process.env.MYSQL_ADDON_URI)
-  : {};
-const databaseConfig = {
-  host: process.env.DB_HOST || process.env.MYSQL_ADDON_HOST || uriConfig.host,
-  port: Number(process.env.DB_PORT || process.env.MYSQL_ADDON_PORT || uriConfig.port) || 3306,
-  user: process.env.DB_USER || process.env.MYSQL_ADDON_USER || uriConfig.user,
-  password: process.env.DB_PASSWORD || process.env.MYSQL_ADDON_PASSWORD || uriConfig.password,
-  database: process.env.DB_NAME || process.env.MYSQL_ADDON_DB || uriConfig.database,
-  ssl: String(process.env.DB_SSL || '').toLowerCase() === 'true'
-    ? { rejectUnauthorized: true }
-    : undefined,
-  waitForConnections: true,
-  connectionLimit: usesVercelStorage() ? 1 : 5,
-  queueLimit: 0
-};
-const missingConfig = ['host', 'user', 'password', 'database']
-  .filter((key) => !databaseConfig[key]);
-
-if (missingConfig.length) {
-  throw new Error(`Missing database environment configuration: ${missingConfig.join(', ')}`);
+async function getDb(){
+    const mongoClient = getMongoClient();
+    if (!connection){
+        connection = mongoClient.connect().catch((error) => {
+            connection = null;
+            throw error;
+        });
+    }
+    await connection;
+    return mongoClient.db(process.env.MONGODB_DB_NAME || "prebana");
 }
 
-const pool = db.createPool(databaseConfig);
+async function withMongoTransaction(operation){
+    await getDb();
+    const session = getMongoClient().startSession();
+    try{
+        let result;
+        await session.withTransaction(async () => {
+            result = await operation(session);
+        });
+        return result;
+    } finally{
+        await session.endSession();
+    }
+}
 
-module.exports = pool;
+module.exports = { getDb, getMongoClient, withMongoTransaction };
