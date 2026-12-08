@@ -3,7 +3,7 @@ require('dotenv').config();
 const express = require('express');
 const path = require('path');
 const authController = require(path.join(__dirname, 'src', 'controllers', 'authController'));
-const { handleMpesaCallback } = require(path.join(__dirname, 'src', 'controllers', 'callbackurl'));
+const { handleMpesaCallback, handleMpesaC2BConfirmation } = require(path.join(__dirname, 'src', 'controllers', 'callbackurl'));
 const mainRoutes = require(path.join(__dirname, 'src', 'routes', 'mainRoutes'));
 const port = Number(process.env.PORT) || 8080;
 
@@ -22,6 +22,7 @@ app.use(express.static(path.join(__dirname, 'public')));
 app.use(express.json({ limit: '64kb' }));
 app.use(express.urlencoded({ extended: true, limit: '32kb' }));
 app.post('/api/mpesa/callback', handleMpesaCallback);
+app.post('/api/mpesa/c2b/confirmation', handleMpesaC2BConfirmation);
 app.use('/pre', mainRoutes);
 app.get('/', (req, res) => res.status(200).redirect('/pre/store'));
 app.use((req, res) => res.status(404).render('404.ejs'));

@@ -1,6 +1,7 @@
 const STAFF_PERMISSION_OPTIONS = [
     { id: "pos", label: "Create POS sales" },
     { id: "reports", label: "View daily sales and reports" },
+    { id: "customers_view", label: "View customers and new orders" },
     { id: "products_view", label: "View product catalog" },
     { id: "products_add", label: "Add products" },
     { id: "products_edit", label: "Edit products" }

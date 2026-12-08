@@ -27,6 +27,9 @@
                 <% if (operator.permissions.includes("products_view")) { %>
                     <a class="adminNavLink" href="#products" data-staff-panel="products"><span>Products</span></a>
                 <% } %>
+                <% if (operator.permissions.includes("customers_view")) { %>
+                    <a class="adminNavLink" href="#customers" data-staff-panel="customers"><span>Customers</span><span class="newOrderBadge" id="staffNewOrderBadge" hidden>0</span></a>
+                <% } %>
             </nav>
             <div class="sidebarBottom">
                 <a class="storeLink" href="/pre/store" target="_blank" rel="noreferrer">View storefront <span aria-hidden="true">↗</span></a>
@@ -47,6 +50,9 @@
                 <% if (operator.permissions.includes("reports")) { %>
                     <section class="staffPanel" id="staffReportsPanel" hidden><%- include("includes/dailySales") %></section>
                 <% } %>
+                <% if (operator.permissions.includes("customers_view")) { %>
+                    <section class="staffPanel" id="staffCustomersPanel" hidden><%- include("includes/staffCustomers") %></section>
+                <% } %>
                 <% if (operator.permissions.includes("products_view")) { %>
                     <section class="staffPanel" id="staffProductsPanel" hidden>
                         <div class="panelIntro">
@@ -56,6 +62,7 @@
                             <% } %>
                         </div>
                         <p class="formFeedback" id="staffProductFeedback" role="status" aria-live="polite"></p>
+                        <label class="smallSearch staffProductSearch"><span class="srOnly">Search products</span><input id="staffProductSearch" type="search" placeholder="Search products by name, ID, or category"></label>
                         <% if (operator.permissions.includes("products_add") || operator.permissions.includes("products_edit")) { %>
                             <form class="adminCard staffProductForm" id="staffProductForm" hidden enctype="multipart/form-data">
                                 <input type="hidden" name="productId">
@@ -130,11 +137,13 @@
         <% if (operator.permissions.includes("pos")) { %>staffPanelTitles.pos = "Point of sale";<% } %>
         <% if (operator.permissions.includes("reports")) { %>staffPanelTitles.reports = "Daily sales";<% } %>
         <% if (operator.permissions.includes("products_view")) { %>staffPanelTitles.products = "Products";<% } %>
+        <% if (operator.permissions.includes("customers_view")) { %>staffPanelTitles.customers = "Customers";<% } %>
         const staffLinks = document.querySelectorAll("[data-staff-panel]");
         const staffPanels = {
             pos: document.getElementById("staffPosPanel"),
             reports: document.getElementById("staffReportsPanel"),
-            products: document.getElementById("staffProductsPanel")
+            products: document.getElementById("staffProductsPanel"),
+            customers: document.getElementById("staffCustomersPanel")
         };
         function showStaffPanel(){
             const requested = window.location.hash.slice(1);
@@ -148,6 +157,29 @@
             });
             document.getElementById("staffViewTitle").textContent = staffPanelTitles[active] || "Staff workspace";
             document.getElementById("staffBreadcrumb").textContent = staffPanelTitles[active] || "Staff workspace";
+            if (active === "customers") markStaffOrdersSeen();
+        }
+        const newOrderBadge = document.getElementById("staffNewOrderBadge");
+        async function refreshStaffNewOrderCount(){
+            if (!newOrderBadge || document.hidden) return;
+            try{
+                const response = await fetch("/pre/staff/orders/unseen-count", { cache: "no-store" });
+                if (!response.ok) throw new Error("Could not load unseen order count.");
+                const result = await response.json();
+                newOrderBadge.textContent = String(result.count);
+                newOrderBadge.hidden = !result.count;
+            } catch(error){
+                console.warn(error.message);
+            }
+        }
+        async function markStaffOrdersSeen(){
+            try{
+                const response = await fetch("/pre/staff/orders/mark-seen", { method: "POST" });
+                if (!response.ok) throw new Error("Could not mark orders as seen.");
+                await refreshStaffNewOrderCount();
+            } catch(error){
+                console.warn(error.message);
+            }
         }
         document.getElementById("staffTodayLabel").textContent = new Intl.DateTimeFormat("en-KE", {
             weekday: "short", day: "numeric", month: "short", year: "numeric"
@@ -155,6 +187,28 @@
         staffLinks.forEach((link) => link.addEventListener("click", () => window.setTimeout(showStaffPanel)));
         window.addEventListener("hashchange", showStaffPanel);
         showStaffPanel();
+        refreshStaffNewOrderCount();
+        window.setInterval(refreshStaffNewOrderCount, 30000);
+
+        const staffCustomerSearch = document.getElementById("staffCustomerSearch");
+        if (staffCustomerSearch){
+            staffCustomerSearch.addEventListener("input", () => {
+                const query = staffCustomerSearch.value.trim().toLowerCase();
+                document.querySelectorAll("#staffCustomerRows tr").forEach((row) => {
+                    row.hidden = !row.textContent.toLowerCase().includes(query);
+                });
+            });
+        }
+
+        const staffProductSearch = document.getElementById("staffProductSearch");
+        if (staffProductSearch){
+            staffProductSearch.addEventListener("input", () => {
+                const query = staffProductSearch.value.trim().toLowerCase();
+                document.querySelectorAll("#staffProductRows tr").forEach((row) => {
+                    row.hidden = !row.textContent.toLowerCase().includes(query);
+                });
+            });
+        }
 
         const productForm = document.getElementById("staffProductForm");
         if (productForm) {

@@ -5,6 +5,7 @@ const receiptController = require('../controllers/receiptController');
 const paymentController = require('../controllers/paymentController');
 const productController = require('../controllers/productController');
 const posController = require('../controllers/posController');
+const orderStore = require('../models/orderStore');
 const authController = require('../controllers/authController');
 const shippingController = require('../controllers/shippingController');
 const { requirePermission, requireRole } = require('../middleware/auth');
@@ -128,6 +129,7 @@ function registerPosRoutes(routePrefix, role) {
     ];
 
     router.post(`${routePrefix}/pos/sales`, ...access, posController.createSale);
+    router.post(`${routePrefix}/payments/redeem`, ...access, posController.redeemMpesaPayment);
     router.get(`${routePrefix}/pos/sales/:id/status`, ...access, posController.getSalePaymentStatus);
     router.get(`${routePrefix}/pos/sales/:id/receipt`, ...access, async (req, res, next) => {
         try {
@@ -176,10 +178,31 @@ function registerDailyReportRoutes(routePrefix, role) {
     router.get(`${routePrefix}/reports/daily/pdf`, requireRole(role), requirePermission('reports'), posController.downloadDailySalesReportPdf);
 }
 
+function registerOrderAwarenessRoutes(routePrefix, role) {
+    const permission = role === 'staff' ? [requirePermission('customers_view')] : [];
+    router.get(`${routePrefix}/orders/unseen-count`, requireRole(role), ...permission, async (req, res, next) => {
+        try {
+            res.set('Cache-Control', 'no-store');
+            return res.json({ count: await orderStore.countUnseenOnlineOrders(role) });
+        } catch (error) {
+            return next(error);
+        }
+    });
+    router.post(`${routePrefix}/orders/mark-seen`, requireRole(role), ...permission, async (req, res, next) => {
+        try {
+            return res.json({ marked: await orderStore.markOnlineOrdersSeen(role) });
+        } catch (error) {
+            return next(error);
+        }
+    });
+}
+
 registerPosRoutes('/admin', 'admin');
 registerPosRoutes('/staff', 'staff');
 registerDailyReportRoutes('/admin', 'admin');
 registerDailyReportRoutes('/staff', 'staff');
+registerOrderAwarenessRoutes('/admin', 'admin');
+registerOrderAwarenessRoutes('/staff', 'staff');
 router.get('/admin/staff', requireRole('admin'), async (req, res, next) => {
     try {
         return res.json({ staff: await authController.listStaffUsers() });

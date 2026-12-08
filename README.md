@@ -60,7 +60,8 @@ Use `.env.example` as the variable-name reference. Configure secrets in the host
 | `MPESA_ENV` | For M-Pesa | `sandbox` or `production`. |
 | `MPESA_CONSUMER_KEY`, `MPESA_CONSUMER_SECRET` | For M-Pesa | Daraja API credentials. |
 | `MPESA_SHORT_CODE`, `MPESA_TILL_NUMBER`, `MPESA_PASSKEY` | For M-Pesa | Daraja business and STK Push settings. |
-| `MPESA_CALLBACK_URL` | For M-Pesa | Public HTTPS URL ending in `/api/mpesa/callback`. |
+| `MPESA_CALLBACK_URL` | For M-Pesa | Public HTTPS URL ending in `/api/mpesa/callback` for STK Push results. |
+| `MPESA_C2B_CALLBACK_TOKEN` | For C2B payments | Long random secret used to authenticate the C2B confirmation callback URL. |
 | `PORT` | Usually provided by host | HTTP port; defaults to `8080` locally. |
 
 The app connects to MongoDB before opening its HTTP listener. Ensure `MONGODB_URI` is configured and that the host can resolve and reach Atlas. In Atlas, allow the deployment host's outbound IP addresses. Do not copy a local DNS override into Render or Vercel.
@@ -68,6 +69,7 @@ The app connects to MongoDB before opening its HTTP listener. Ensure `MONGODB_UR
 ## Data and image storage
 
 - MongoDB stores users, products, orders, shipping configuration, and inventory operations.
+- Successful STK callbacks and M-Pesa C2B confirmation callbacks are stored in the `mpesaPayments` collection. Configure the Daraja C2B confirmation URL as `https://<your-domain>/api/mpesa/c2b/confirmation?token=<MPESA_C2B_CALLBACK_TOKEN>`; the POS checks the transaction code, payer phone, and sale total, and prevents a payment from being redeemed more than once.
 - If the products collection is empty, the initial catalog is seeded from `src/data/data.json`. Other collections are not imported from MySQL or populated with sample records.
 - New database records persist across code deployments; updating the source does not overwrite existing MongoDB collections.
 - Product image files are stored in Vercel Blob. MongoDB stores the image URLs and product metadata.
@@ -97,7 +99,7 @@ The Vercel configuration routes requests through `api/index.js`. Connect the rep
 
 Sign in at `/pre/admin/login`. Staff accounts are redirected to `/pre/staff`; admins use `/pre/admin`. Their sessions use separate cookies, so both workspaces can be open in separate tabs.
 
-Admins create staff accounts and grant permissions from the Staff panel. New accounts default to POS access. Product addition or editing also grants catalog viewing. Staff permissions are checked against MongoDB on protected requests; staff management, shipping settings, order management, and product deletion remain admin-only.
+Admins create staff accounts and grant permissions from the Staff panel. New accounts default to POS access. Product addition or editing also grants catalog viewing. Staff can be granted customer viewing separately. Staff permissions are checked against MongoDB on protected requests; staff management, shipping settings, order management, and product deletion remain admin-only.
 
 ## Project layout
 

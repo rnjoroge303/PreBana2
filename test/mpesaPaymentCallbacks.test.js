@@ -1,0 +1,131 @@
+const assert = require("node:assert/strict");
+const test = require("node:test");
+
+function installCallbackDependencies(){
+    const callbackPath = require.resolve("../src/controllers/callbackurl");
+    const checkoutPath = require.resolve("../src/controllers/checkoutController");
+    const paymentPath = require.resolve("../src/models/paymentStore");
+    const previousModules = new Map([
+        [callbackPath, require.cache[callbackPath]],
+        [checkoutPath, require.cache[checkoutPath]],
+        [paymentPath, require.cache[paymentPath]]
+    ]);
+    const recordedPayments = [];
+    require.cache[checkoutPath] = {
+        id: checkoutPath,
+        filename: checkoutPath,
+        loaded: true,
+        exports: {
+            async applyMpesaCallback(requestId, callback){
+                return { id: requestId, ...callback };
+            }
+        }
+    };
+    require.cache[paymentPath] = {
+        id: paymentPath,
+        filename: paymentPath,
+        loaded: true,
+        exports: {
+            async recordPayment(payment){
+                recordedPayments.push(payment);
+                return payment;
+            }
+        }
+    };
+    delete require.cache[callbackPath];
+    return {
+        controller: require(callbackPath),
+        recordedPayments,
+        restore(){
+            for (const [modulePath, cachedModule] of previousModules){
+                delete require.cache[modulePath];
+                if (cachedModule) require.cache[modulePath] = cachedModule;
+            }
+        }
+    };
+}
+
+function response(){
+    return {
+        status(statusCode){
+            this.statusCode = statusCode;
+            return this;
+        },
+        json(body){
+            this.body = body;
+            return this;
+        }
+    };
+}
+
+test("STK success callback records transaction code, phone, and amount", async () => {
+    const dependencies = installCallbackDependencies();
+    try{
+        const res = response();
+        await dependencies.controller.handleMpesaCallback({
+            body: {
+                Body: {
+                    stkCallback: {
+                        CheckoutRequestID: "checkout-1",
+                        ResultCode: 0,
+                        ResultDesc: "Success",
+                        CallbackMetadata: {
+                            Item: [
+                                { Name: "MpesaReceiptNumber", Value: "ABC12345" },
+                                { Name: "Amount", Value: 250 },
+                                { Name: "PhoneNumber", Value: 254712345678 }
+                            ]
+                        }
+                    }
+                }
+            }
+        }, res);
+
+        assert.equal(res.statusCode, 200);
+        assert.deepEqual(dependencies.recordedPayments[0], {
+            receipt: "ABC12345",
+            phone: 254712345678,
+            amount: 250,
+            source: "stk",
+            payerName: null,
+            paidAt: dependencies.recordedPayments[0].paidAt
+        });
+    } finally{
+        dependencies.restore();
+    }
+});
+
+test("C2B callback requires its configured token and persists valid payments", async () => {
+    const dependencies = installCallbackDependencies();
+    const previousToken = process.env.MPESA_C2B_CALLBACK_TOKEN;
+    process.env.MPESA_C2B_CALLBACK_TOKEN = "test-c2b-token";
+    try{
+        const rejected = response();
+        await dependencies.controller.handleMpesaC2BConfirmation({
+            query: {},
+            body: { TransID: "C2B12345", TransAmount: "500", MSISDN: "254712345678" }
+        }, rejected);
+        assert.equal(rejected.statusCode, 403);
+        assert.equal(dependencies.recordedPayments.length, 0);
+
+        const accepted = response();
+        await dependencies.controller.handleMpesaC2BConfirmation({
+            query: { token: "test-c2b-token" },
+            body: {
+                TransID: "C2B12345",
+                TransAmount: "500",
+                MSISDN: "254712345678",
+                BillRefNumber: "TILL-1"
+            }
+        }, accepted);
+        assert.equal(accepted.statusCode, 200);
+        assert.equal(dependencies.recordedPayments[0].source, "c2b");
+        assert.equal(dependencies.recordedPayments[0].receipt, "C2B12345");
+        assert.equal(dependencies.recordedPayments[0].amount, 500);
+        assert.equal(dependencies.recordedPayments[0].accountReference, "TILL-1");
+    } finally{
+        if (previousToken === undefined) delete process.env.MPESA_C2B_CALLBACK_TOKEN;
+        else process.env.MPESA_C2B_CALLBACK_TOKEN = previousToken;
+        dependencies.restore();
+    }
+});

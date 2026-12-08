@@ -6,15 +6,18 @@ function installPosDependencies(stkResponse = {}) {
     const orderStorePath = require.resolve("../src/models/orderStore");
     const productControllerPath = require.resolve("../src/controllers/productController");
     const stkPushPath = require.resolve("../src/controllers/stkPush");
+    const paymentStorePath = require.resolve("../src/models/paymentStore");
     const previousModules = new Map([
         [posPath, require.cache[posPath]],
         [orderStorePath, require.cache[orderStorePath]],
         [productControllerPath, require.cache[productControllerPath]],
-        [stkPushPath, require.cache[stkPushPath]]
+        [stkPushPath, require.cache[stkPushPath]],
+        [paymentStorePath, require.cache[paymentStorePath]]
     ]);
     const orders = [];
     const inventory = [];
     let stkRequest;
+    const payments = new Map();
     const products = new Map([
         ["PB-TEST-1", { id: "PB-TEST-1", name: "Test lotion", price: 250, stock: 8 }]
     ]);
@@ -76,16 +79,40 @@ function installPosDependencies(stkResponse = {}) {
             return stkResponse;
         }
     };
+    const paymentStore = {
+        normalizeReceipt(reference) {
+            return String(reference || "").trim().toUpperCase();
+        },
+        async findPayment(reference) {
+            return payments.get(String(reference).toUpperCase()) || null;
+        },
+        async redeemPayment(reference, phone, amount, orderId) {
+            const payment = payments.get(String(reference).toUpperCase());
+            if (!payment || payment.redeemedAt || payment.phone !== phone || payment.amount !== amount) return null;
+            payment.redeemedAt = new Date().toISOString();
+            payment.redeemedBy = orderId;
+            return payment;
+        },
+        async releasePayment(reference, orderId) {
+            const payment = payments.get(String(reference).toUpperCase());
+            if (payment?.redeemedBy === orderId) {
+                payment.redeemedAt = null;
+                payment.redeemedBy = null;
+            }
+        }
+    };
 
     require.cache[orderStorePath] = { id: orderStorePath, filename: orderStorePath, loaded: true, exports: orderStore };
     require.cache[productControllerPath] = { id: productControllerPath, filename: productControllerPath, loaded: true, exports: productController };
     require.cache[stkPushPath] = { id: stkPushPath, filename: stkPushPath, loaded: true, exports: stkPush };
+    require.cache[paymentStorePath] = { id: paymentStorePath, filename: paymentStorePath, loaded: true, exports: paymentStore };
     delete require.cache[posPath];
 
     return {
         orders,
         inventory,
         getStkRequest: () => stkRequest,
+        payments,
         loadController: () => require(posPath),
         restore() {
             for (const [modulePath, cachedModule] of previousModules) {
@@ -252,6 +279,88 @@ test("POS M-Pesa sale sends an STK prompt and remains pending for callback confi
         assert.equal(dependencies.orders[0].paymentPhone, "254712345678");
         assert.equal(dependencies.getStkRequest().amount, 250);
         assert.match(dependencies.getStkRequest().accountReference, /^POS[A-Z0-9]{4}$/);
+    } finally {
+        dependencies.restore();
+    }
+});
+
+test("POS redeems a matching pre-existing M-Pesa payment and blocks reuse", async () => {
+    const dependencies = installPosDependencies();
+    dependencies.payments.set("ABC12345", {
+        receipt: "ABC12345",
+        phone: "254712345678",
+        amount: 250,
+        source: "c2b",
+        redeemedAt: null,
+        redeemedBy: null
+    });
+    try {
+        const controller = dependencies.loadController();
+        const saleRequest = request({
+            items: [{ productId: "PB-TEST-1", quantity: 1 }],
+            paymentMethod: "mpesa_manual",
+            paymentPhone: "0712345678",
+            paymentReference: "abc12345"
+        });
+        saleRequest.workspaceBase = "/pre/staff";
+        const response = createResponse();
+        await controller.createSale(saleRequest, response, (error) => { throw error; });
+
+        assert.equal(response.statusCode, 201);
+        assert.equal(response.body.paymentStatus, "paid");
+        assert.equal(response.body.paymentReference, "ABC12345");
+        assert.equal(dependencies.orders[0].mpesa.source, "c2b");
+        assert.equal(dependencies.orders[0].paymentMethod, "M-Pesa payment code");
+        assert.equal(dependencies.payments.get("ABC12345").redeemedBy, dependencies.orders[0].id);
+
+        const duplicateResponse = createResponse();
+        const duplicateRequest = request({
+            items: [{ productId: "PB-TEST-1", quantity: 1 }],
+            paymentMethod: "mpesa_manual",
+            paymentPhone: "0712345678",
+            paymentReference: "ABC12345"
+        });
+        await controller.createSale(duplicateRequest, duplicateResponse, (error) => { throw error; });
+        assert.equal(duplicateResponse.statusCode, 409);
+        assert.match(duplicateResponse.body.error, /already been redeemed/);
+    } finally {
+        dependencies.restore();
+    }
+});
+
+test("staff can redeem a payment using only its transaction code and payer phone", async () => {
+    const dependencies = installPosDependencies();
+    dependencies.payments.set("C2B12345", {
+        receipt: "C2B12345",
+        phone: "254712345678",
+        amount: 500,
+        source: "c2b",
+        payerName: "Jane Doe",
+        paidAt: "2026-12-08T10:00:00.000Z",
+        redeemedAt: null,
+        redeemedBy: null
+    });
+    try {
+        const controller = dependencies.loadController();
+        const redeemRequest = request({
+            paymentReference: "C2B12345",
+            paymentPhone: "0712345678"
+        });
+        redeemRequest.workspaceBase = "/pre/staff";
+        const response = createResponse();
+        await controller.redeemMpesaPayment(redeemRequest, response, (error) => { throw error; });
+
+        assert.equal(response.statusCode, 201);
+        assert.equal(response.body.total, 500);
+        assert.match(response.body.receiptUrl, /^\/pre\/staff\/pos\/sales\//);
+        assert.equal(dependencies.orders[0].customer.name, "Jane Doe");
+        assert.equal(dependencies.orders[0].items[0].name, "M-Pesa payment");
+        assert.equal(dependencies.payments.get("C2B12345").redeemedBy, response.body.orderId);
+        assert.equal(dependencies.inventory.length, 0);
+
+        const duplicateResponse = createResponse();
+        await controller.redeemMpesaPayment(redeemRequest, duplicateResponse, (error) => { throw error; });
+        assert.equal(duplicateResponse.statusCode, 409);
     } finally {
         dependencies.restore();
     }

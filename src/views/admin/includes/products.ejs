@@ -5,6 +5,7 @@
 <p class="catalogFeedback" id="catalogFeedback" role="status" aria-live="polite"></p>
 <div class="adminCard tableCard">
 	<div class="tableToolbar"><div><h3>All products</h3><p id="catalogCount"><%= products.length %> <%= products.length === 1 ? "product" : "products" %> in your catalog</p></div><span class="tableStatus"><span></span> Active catalog</span></div>
+	<div class="productSearchToolbar"><label class="smallSearch"><span class="srOnly">Search products</span><input id="catalogProductSearch" type="search" placeholder="Search products by name, ID, or category"></label></div>
 	<div class="tableScroll">
 		<table class="dataTable">
 			<thead><tr><th>Product</th><th>Category</th><th>Price</th><th>Stock</th><th>Status</th><th>Actions</th></tr></thead>
@@ -20,3 +21,20 @@
 	</div>
 </div>
 <p class="storageNote">Product records and uploaded images are stored in Vercel Blob in production. Local development uses <code>src/data/data.json</code> and <code>public/uploads/products</code>.</p>
+<script>
+	(() => {
+		const search = document.getElementById("catalogProductSearch");
+		const count = document.getElementById("catalogCount");
+		if (!search || !count) return;
+		const rows = [...document.querySelectorAll("#productTableBody tr[data-product-row]")];
+		search.addEventListener("input", () => {
+			const query = search.value.trim().toLowerCase();
+			let visible = 0;
+			rows.forEach((row) => {
+				row.hidden = !row.textContent.toLowerCase().includes(query);
+				if (!row.hidden) visible += 1;
+			});
+			count.textContent = `${visible} ${visible === 1 ? "product" : "products"} shown`;
+		});
+	})();
+</script>

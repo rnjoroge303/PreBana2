@@ -26,6 +26,35 @@ async function readOrders(){
     return documents.map(fromOrderDocument);
 }
 
+async function countUnseenOnlineOrders(role){
+    if (!["admin", "staff"].includes(role)){
+        throw new Error("Invalid order viewer role.");
+    }
+    const orders = await readOrders();
+    return orders.filter((order) =>
+        order.salesChannel !== "physical"
+        && order.seenBy?.[role] === false
+    ).length;
+}
+
+async function markOnlineOrdersSeen(role){
+    if (!["admin", "staff"].includes(role)){
+        throw new Error("Invalid order viewer role.");
+    }
+    const orders = await readOrders();
+    const unseenOrders = orders.filter((order) =>
+        order.salesChannel !== "physical"
+        && order.seenBy?.[role] === false
+    );
+    for (const order of unseenOrders){
+        await updateOrder(order.id, (entry) => {
+            entry.seenBy = { ...(entry.seenBy || {}), [role]: true };
+            return entry;
+        });
+    }
+    return unseenOrders.length;
+}
+
 function createOrder(order){
     return (async () => {
         const collection = await getOrdersCollection();
@@ -111,6 +140,8 @@ async function restoreOrder(order){
 module.exports = {
     createOrder,
     deleteOrder,
+    countUnseenOnlineOrders,
+    markOnlineOrdersSeen,
     readOrders,
     restoreOrder,
     updateOrder,

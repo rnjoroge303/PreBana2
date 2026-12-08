@@ -211,12 +211,40 @@
             link.click();
             URL.revokeObjectURL(url);
         });
-        exportPdfButton.addEventListener("click", () => {
+        exportPdfButton.addEventListener("click", async () => {
             if (!dateInput.value) {
                 feedback.textContent = "Choose a report date.";
                 return;
             }
-            window.open(`${reportWorkspaceBase}/reports/daily/pdf?date=${encodeURIComponent(dateInput.value)}`, "_blank", "noopener,noreferrer");
+            exportPdfButton.disabled = true;
+            feedback.textContent = "Preparing PDF report...";
+            feedback.classList.remove("formFeedbackError");
+            try{
+                const response = await fetch(`${reportWorkspaceBase}/reports/daily/pdf?date=${encodeURIComponent(dateInput.value)}`, {
+                    cache: "no-store"
+                });
+                if (!response.ok){
+                    const result = await response.json().catch(() => ({}));
+                    throw new Error(result.error || "The PDF report could not be generated.");
+                }
+                const pdf = await response.blob();
+                const signature = new TextDecoder().decode(await pdf.slice(0, 4).arrayBuffer());
+                if (signature !== "%PDF"){
+                    throw new Error("The server response was not a valid PDF report.");
+                }
+                const url = URL.createObjectURL(pdf);
+                const link = document.createElement("a");
+                link.href = url;
+                link.download = `PreBana-Daily-Sales-Report-${dateInput.value}.pdf`;
+                link.click();
+                window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+                feedback.textContent = "PDF report downloaded.";
+            } catch(error){
+                feedback.textContent = error.message;
+                feedback.classList.add("formFeedbackError");
+            } finally{
+                exportPdfButton.disabled = false;
+            }
         });
 
         dateInput.value = todayInNairobi();

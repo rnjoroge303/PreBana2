@@ -179,6 +179,27 @@ a {
     font-size: 0.66rem;
 }
 
+.newOrderBadge {
+    display: inline-grid;
+    min-width: 22px;
+    height: 22px;
+    place-items: center;
+    margin-left: auto;
+    padding: 0 5px;
+    border: 2px solid #f04444;
+    border-radius: 50%;
+    background: #fff;
+    color: #c62828;
+    font-size: 0.68rem;
+    font-weight: 800;
+    animation: newOrderPulse 1.15s ease-out infinite;
+}
+
+@keyframes newOrderPulse {
+    0% { box-shadow: 0 0 0 0 rgb(240 68 68 / 55%); }
+    75%, 100% { box-shadow: 0 0 0 7px rgb(240 68 68 / 0%); }
+}
+
 .sidebarBottom {
     display: grid;
     gap: 14px;
@@ -1431,6 +1452,17 @@ a {
     font-size: 0.68rem;
 }
 
+.productSearchToolbar {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 13px;
+}
+
+.staffProductSearch {
+    width: min(360px, 100%);
+    margin: 10px 0 14px;
+}
+
 .reportMetrics {
     grid-template-columns: repeat(3, minmax(0, 1fr));
 }
@@ -2045,7 +2077,34 @@ a {
     }
 }
 
+.mpesaVerificationCard {
+    display: grid;
+    gap: 12px;
+    margin-top: 16px;
+}
+
+.mpesaVerificationCard h3,
+.mpesaVerificationCard .panelDescription {
+    margin: 0;
+}
+
+.mpesaVerificationForm {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+    align-items: end;
+    gap: 12px;
+}
+
 @media (prefers-reduced-motion: reduce) {
+    .newOrderBadge {
+        animation: none;
+    }
+
+    @media (max-width: 700px) {
+        .mpesaVerificationForm {
+            grid-template-columns: minmax(0, 1fr);
+        }
+    }
 
     *,
     *::before,

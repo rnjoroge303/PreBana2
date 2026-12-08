@@ -40,6 +40,36 @@ test("staff POS and report scripts use staff-specific API routes", async () => {
     assert.match(html, /\/reports\/daily/);
 });
 
+test("staff customer permission renders a searchable customer tab and unseen-order badge", async () => {
+    const view = path.resolve(__dirname, "../src/views/admin/staffDashboard.ejs");
+    const html = await ejs.renderFile(view, {
+        operator: { email: "staff@example.com", permissions: ["customers_view", "products_view"] },
+        workspaceBase: "/pre/staff",
+        products: [{
+            id: "PB-TEST-1",
+            name: "Test lotion",
+            category: "body",
+            price: 10,
+            stock: 5
+        }],
+        customers: [{
+            name: "Jane Doe",
+            email: "jane@example.com",
+            phone: "0712345678",
+            address: "Nairobi",
+            orders: 2,
+            totalSpent: 500,
+            lastOrderAt: "2026-01-01T10:00:00.000Z"
+        }]
+    });
+
+    assert.match(html, /data-staff-panel="customers"/);
+    assert.match(html, /id="staffNewOrderBadge"/);
+    assert.match(html, /Jane Doe/);
+    assert.match(html, /id="staffCustomerSearch"/);
+    assert.match(html, /id="staffProductSearch"/);
+});
+
 test("staff product permissions include catalog viewing and reject unknown grants", () => {
     const { validateStaffPermissions } = require("../src/services/staffPermissions");
 

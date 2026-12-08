@@ -11,10 +11,13 @@
         const methodSelect = document.getElementById("posPaymentMethod");
         const phoneField = document.getElementById("posMpesaPhoneField");
         const phoneInput = document.getElementById("posPaymentPhone");
+        const codeField = document.getElementById("posMpesaCodeField");
+        const codeInput = document.getElementById("posPaymentReference");
         const feedback = document.getElementById("posFeedback");
         const submitButton = document.getElementById("posSubmit");
         const paymentHint = document.getElementById("posPaymentHint");
         const cart = new Map();
+        const verificationForm = document.getElementById("mpesaVerificationForm");
         const productData = document.getElementById("posProductData");
         const posProducts = JSON.parse(productData.dataset.products);
         const currency = (amount) => `KSh ${Number(amount || 0).toLocaleString("en-KE")}`;
@@ -67,12 +70,19 @@
 
         function setPaymentMethod(){
             const isMpesa = methodSelect.value === "mpesa";
-            phoneField.hidden = !isMpesa;
-            phoneInput.required = isMpesa;
+            const isManualPayment = methodSelect.value === "mpesa_manual";
+            phoneField.hidden = !isMpesa && !isManualPayment;
+            codeField.hidden = !isManualPayment;
+            phoneInput.required = isMpesa || isManualPayment;
+            codeInput.required = isManualPayment;
             paymentHint.textContent = isMpesa
                 ? "An STK prompt will be sent to this phone. The sale is confirmed after payment is received."
-                : "Cash sales are recorded as paid immediately.";
-            submitButton.textContent = isMpesa ? "Send M-Pesa prompt" : "Complete cash sale";
+                : isManualPayment
+                    ? "The code and payer phone are checked against recorded M-Pesa payments. The amount must match this sale and the payment can only be used once."
+                    : "Cash sales are recorded as paid immediately.";
+            submitButton.textContent = isMpesa
+                ? "Send M-Pesa prompt"
+                : isManualPayment ? "Verify payment and complete sale" : "Complete cash sale";
         }
 
         productSearch.addEventListener("input", () => {
@@ -144,7 +154,9 @@
                 setPaymentMethod();
                 renderCart();
                 if (result.paymentStatus === "paid"){
-                    feedback.textContent = `Cash sale saved. Total ${currency(result.total)}. `;
+                    feedback.textContent = result.paymentReference
+                        ? `M-Pesa payment ${result.paymentReference} matched and redeemed. Total ${currency(result.total)}. `
+                        : `Cash sale saved. Total ${currency(result.total)}. `;
                     const receiptLink = document.createElement("a");
                     receiptLink.href = result.receiptUrl;
                     receiptLink.target = "_blank";
@@ -160,6 +172,43 @@
                 feedback.classList.add("formFeedbackError");
             } finally{
                 submitButton.disabled = cart.size === 0;
+            }
+        });
+
+        verificationForm.addEventListener("submit", async (event) => {
+            event.preventDefault();
+            const receiptWindow = window.open("about:blank", "_blank");
+            const verificationButton = document.getElementById("mpesaVerificationSubmit");
+            const verificationFeedback = document.getElementById("mpesaVerificationFeedback");
+            verificationButton.disabled = true;
+            verificationFeedback.textContent = "Searching for the payment...";
+            verificationFeedback.classList.remove("formFeedbackError");
+            try{
+                const response = await fetch(`${posWorkspaceBase}/payments/redeem`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(Object.fromEntries(new FormData(verificationForm).entries()))
+                });
+                const result = await response.json();
+                if (!response.ok) throw new Error(result.error || "The payment could not be verified.");
+                verificationFeedback.textContent = `Payment ${result.paymentReference} confirmed for ${currency(result.total)} and redeemed.`;
+                verificationForm.reset();
+                if (receiptWindow){
+                    receiptWindow.location = result.receiptUrl;
+                } else {
+                    const receiptLink = document.createElement("a");
+                    receiptLink.href = result.receiptUrl;
+                    receiptLink.target = "_blank";
+                    receiptLink.rel = "noopener noreferrer";
+                    receiptLink.textContent = "Open receipt";
+                    verificationFeedback.append(" ", receiptLink);
+                }
+            } catch(error){
+                if (receiptWindow) receiptWindow.close();
+                verificationFeedback.textContent = error.message;
+                verificationFeedback.classList.add("formFeedbackError");
+            } finally{
+                verificationButton.disabled = false;
             }
         });
 

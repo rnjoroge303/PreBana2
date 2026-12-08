@@ -415,6 +415,7 @@ async function placeOrder(req, res, next) {
             paymentMethod: "pending confirmation",
             inventoryDeducted: false,
             salesChannel: "online",
+            seenBy: { admin: false, staff: false },
             createdAt: new Date().toISOString()
         };
 

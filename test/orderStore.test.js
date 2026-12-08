@@ -39,7 +39,26 @@ test("MongoDB order storage persists create, checkout updates, and deletes", asy
         assert.equal(updatedOrder.paymentStatus, "paid");
         assert.equal((await orderStore.readOrders())[0].paymentStatus, "paid");
 
+        await orderStore.createOrder({
+            id: "PB-NEW-ONLINE",
+            salesChannel: "online",
+            seenBy: { admin: false, staff: false }
+        });
+        await orderStore.createOrder({
+            id: "PB-PHYSICAL",
+            salesChannel: "physical",
+            seenBy: { admin: false, staff: false }
+        });
+        assert.equal(await orderStore.countUnseenOnlineOrders("admin"), 1);
+        assert.equal(await orderStore.markOnlineOrdersSeen("staff"), 1);
+        assert.equal(await orderStore.countUnseenOnlineOrders("staff"), 0);
+        assert.equal(await orderStore.countUnseenOnlineOrders("admin"), 1);
+        assert.equal(await orderStore.markOnlineOrdersSeen("admin"), 1);
+        assert.equal(await orderStore.countUnseenOnlineOrders("admin"), 0);
+
         await orderStore.deleteOrder(order.id);
+        await orderStore.deleteOrder("PB-NEW-ONLINE");
+        await orderStore.deleteOrder("PB-PHYSICAL");
         assert.deepEqual(await orderStore.readOrders(), []);
     } finally {
         delete require.cache[orderStorePath];

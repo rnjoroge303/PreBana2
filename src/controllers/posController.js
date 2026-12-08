@@ -1,5 +1,6 @@
 const crypto = require("node:crypto");
 const orderStore = require("../models/orderStore");
+const paymentStore = require("../models/paymentStore");
 const productController = require("./productController");
 const { formatPhoneNumber, initiateStkPush } = require("./stkPush");
 const PDFDocument = require("pdfkit");
@@ -40,9 +41,11 @@ function createSaleOrder(req, saleItems, paymentMethod, phoneNumber){
         paymentPhone: phoneNumber || String(req.body.customerPhone || "").trim(),
         items: saleItems,
         total: saleItems.reduce((sum, item) => sum + item.lineTotal, 0),
-        status: paymentMethod === "cash" ? "processing" : "received",
+        status: paymentMethod === "cash" || paymentMethod === "mpesa_manual" ? "processing" : "received",
         paymentStatus: paymentMethod === "cash" ? "paid" : "pending",
-        paymentMethod: paymentMethod === "cash" ? "Cash" : "M-Pesa STK Push",
+        paymentMethod: paymentMethod === "cash"
+            ? "Cash"
+            : paymentMethod === "mpesa_manual" ? "M-Pesa payment code" : "M-Pesa STK Push",
         paymentConfirmedAt: paymentMethod === "cash" ? now : null,
         inventoryDeducted: paymentMethod === "cash",
         salesChannel: "physical",
@@ -58,8 +61,8 @@ function createSaleOrder(req, saleItems, paymentMethod, phoneNumber){
 async function createSale(req, res, next){
     try{
         const method = String(req.body?.paymentMethod || "").trim().toLowerCase();
-        if (method !== "cash" && method !== "mpesa"){
-            return res.status(400).json({ error: "Choose cash or M-Pesa as the payment method." });
+        if (!["cash", "mpesa", "mpesa_manual"].includes(method)){
+            return res.status(400).json({ error: "Choose cash, an M-Pesa prompt, or an already-paid M-Pesa code." });
         }
         const items = normalizeItems(req.body?.items);
         if (!items){
@@ -75,7 +78,7 @@ async function createSale(req, res, next){
         }
 
         let phoneNumber = "";
-        if (method === "mpesa"){
+        if (method === "mpesa" || method === "mpesa_manual"){
             const submittedPhone = String(req.body?.paymentPhone || customerPhone);
             try{
                 phoneNumber = formatPhoneNumber(submittedPhone);
@@ -90,16 +93,66 @@ async function createSale(req, res, next){
         }
         const order = createSaleOrder(req, stockCheck.itemsForOrder, method, phoneNumber);
 
-        if (method === "cash"){
+        if (method === "cash" || method === "mpesa_manual"){
+            let payment = null;
+            const paymentReference = String(req.body?.paymentReference || "").trim().toUpperCase();
+            if (method === "mpesa_manual"){
+                if (!/^[A-Z0-9]{6,20}$/.test(paymentReference)){
+                    return res.status(400).json({ error: "Enter the M-Pesa transaction code (6–20 letters or numbers)." });
+                }
+                payment = await paymentStore.findPayment(paymentReference);
+                if (!payment || payment.phone !== phoneNumber){
+                    return res.status(404).json({ error: "No payment matches that M-Pesa code and payer phone." });
+                }
+                if (payment.redeemedAt){
+                    return res.status(409).json({ error: "This M-Pesa payment has already been redeemed." });
+                }
+                if (Math.round(Number(payment.amount) * 100) !== Math.round(Number(order.total) * 100)){
+                    return res.status(409).json({ error: `The recorded payment amount (${Number(payment.amount).toLocaleString("en-KE")}) does not match this sale total (${Number(order.total).toLocaleString("en-KE")}).` });
+                }
+                order.paymentStatus = "paid";
+                order.paymentConfirmedAt = new Date().toISOString();
+                order.inventoryDeducted = true;
+                order.paymentReference = payment.receipt;
+                order.mpesa = {
+                    receipt: payment.receipt,
+                    phone: payment.phone,
+                    amount: payment.amount,
+                    source: payment.source,
+                    completedAt: payment.paidAt
+                };
+                order.paymentPhone = payment.phone;
+            }
             const reserved = await productController.reserveStockForOrder(order.id, items);
             if (reserved.error){
                 return res.status(409).json({ error: reserved.error });
             }
             order.items = reserved.itemsForOrder;
             order.total = order.items.reduce((sum, item) => sum + item.lineTotal, 0);
+            let paymentRedeemed = false;
             try{
+                if (method === "mpesa_manual"){
+                    const redeemedPayment = await paymentStore.redeemPayment(
+                        payment.receipt,
+                        phoneNumber,
+                        order.total,
+                        order.id
+                    );
+                    if (!redeemedPayment){
+                        await productController.restoreStockForOrder(order.id, items);
+                        return res.status(409).json({ error: "This payment is no longer available or does not match the sale." });
+                    }
+                    paymentRedeemed = true;
+                }
                 await orderStore.createOrder(order);
             } catch(error){
+                if (paymentRedeemed){
+                    try{
+                        await paymentStore.releasePayment(payment.receipt, order.id);
+                    } catch(releaseError){
+                        throw new AggregateError([error, releaseError], "The sale could not be saved and the M-Pesa payment could not be released.");
+                    }
+                }
                 try{
                     await productController.restoreStockForOrder(order.id, items);
                 } catch(restoreError){
@@ -112,7 +165,8 @@ async function createSale(req, res, next){
                 orderId: order.id,
                 total: order.total,
                 paymentStatus: "paid",
-                receiptUrl: `${req.workspaceBase || "/pre/admin"}/pos/sales/${encodeURIComponent(order.id)}/receipt`
+                receiptUrl: `${req.workspaceBase || "/pre/admin"}/pos/sales/${encodeURIComponent(order.id)}/receipt`,
+                paymentReference: order.paymentReference || null
             });
         }
 
@@ -174,6 +228,96 @@ async function createSale(req, res, next){
                 orderId: order.id
             });
         }
+    } catch(error){
+        return next(error);
+    }
+}
+
+async function redeemMpesaPayment(req, res, next){
+    try{
+        const receipt = paymentStore.normalizeReceipt(req.body?.paymentReference);
+        if (!/^[A-Z0-9]{6,20}$/.test(receipt)){
+            return res.status(400).json({ error: "Enter the M-Pesa transaction code (6–20 letters or numbers)." });
+        }
+        let phone;
+        try{
+            phone = formatPhoneNumber(req.body?.paymentPhone);
+        } catch(error){
+            return res.status(400).json({ error: error.message });
+        }
+        const payment = await paymentStore.findPayment(receipt);
+        if (!payment || payment.phone !== phone){
+            return res.status(404).json({ error: "No payment matches that M-Pesa code and payer phone." });
+        }
+        if (payment.redeemedAt){
+            return res.status(409).json({ error: "This M-Pesa payment has already been redeemed." });
+        }
+
+        const orderId = createSaleId();
+        const redeemedPayment = await paymentStore.redeemPayment(
+            receipt,
+            phone,
+            Number(payment.amount),
+            orderId
+        );
+        if (!redeemedPayment){
+            return res.status(409).json({ error: "This M-Pesa payment has already been redeemed." });
+        }
+        const now = new Date().toISOString();
+        const order = {
+            id: orderId,
+            customer: {
+                name: payment.payerName || "M-Pesa payer",
+                email: null,
+                phone,
+                address: ""
+            },
+            paymentPhone: phone,
+            items: [{
+                name: "M-Pesa payment",
+                quantity: 1,
+                unitPrice: Number(payment.amount),
+                lineTotal: Number(payment.amount)
+            }],
+            total: Number(payment.amount),
+            status: "processing",
+            paymentStatus: "paid",
+            paymentMethod: payment.source === "stk" ? "M-Pesa STK payment" : "M-Pesa C2B payment",
+            paymentConfirmedAt: payment.paidAt,
+            paymentReference: receipt,
+            mpesa: {
+                receipt,
+                phone,
+                amount: Number(payment.amount),
+                source: payment.source,
+                completedAt: payment.paidAt
+            },
+            inventoryDeducted: true,
+            salesChannel: "physical",
+            soldBy: {
+                userId: req.authUser.id,
+                email: req.authUser.email,
+                role: req.authUser.role
+            },
+            createdAt: now
+        };
+        try{
+            await orderStore.createOrder(order);
+        } catch(error){
+            try{
+                await paymentStore.releasePayment(receipt, orderId);
+            } catch(releaseError){
+                throw new AggregateError([error, releaseError], "The receipt could not be saved and the M-Pesa payment could not be released.");
+            }
+            throw error;
+        }
+        return res.status(201).json({
+            success: true,
+            orderId,
+            total: order.total,
+            paymentReference: receipt,
+            receiptUrl: `${req.workspaceBase || "/pre/admin"}/pos/sales/${encodeURIComponent(orderId)}/receipt`
+        });
     } catch(error){
         return next(error);
     }
@@ -319,6 +463,7 @@ function cleanPdfText(value){
 
 async function downloadDailySalesReportPdf(req, res, next){
     try{
+        res.set("Cache-Control", "no-store");
         const requestedDate = String(req.query.date || dateKeyInNairobi(new Date()));
         if (!isValidDateKey(requestedDate)){
             return res.status(400).json({ error: "Choose a valid report date." });
@@ -416,7 +561,11 @@ async function downloadDailySalesReportPdf(req, res, next){
             document.end();
         });
     } catch(error){
-        return next(error);
+        console.error("[Daily report PDF] Could not generate report:", error.message);
+        if (res.headersSent){
+            return next(error);
+        }
+        return res.status(500).json({ error: "Could not generate the PDF report. Please try again." });
     }
 }
 
@@ -424,5 +573,6 @@ module.exports = {
     createSale,
     getDailySalesReport,
     downloadDailySalesReportPdf,
-    getSalePaymentStatus
+    getSalePaymentStatus,
+    redeemMpesaPayment
 };

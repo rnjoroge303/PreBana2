@@ -8,12 +8,18 @@ async function showDashboard(req, res, next) {
     try {
         if (req.authUser.role === "staff"){
             const permissions = await authController.getStaffPermissions(req.authUser.id);
-            const products = permissions.includes("pos") || permissions.includes("products_view")
-                ? await productController.readProducts()
-                : [];
+            const [products, customers] = await Promise.all([
+                permissions.includes("pos") || permissions.includes("products_view")
+                    ? productController.readProducts()
+                    : [],
+                permissions.includes("customers_view")
+                    ? checkoutController.listCustomers()
+                    : []
+            ]);
             return res.render("admin/staffDashboard", {
                 operator: { ...req.authUser, permissions },
                 products,
+                customers,
                 workspaceBase: "/pre/staff",
                 staffPermissionOptions: STAFF_PERMISSION_OPTIONS
             });

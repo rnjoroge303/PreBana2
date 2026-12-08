@@ -1,0 +1,34 @@
+<div class="panelIntro">
+    <div>
+        <p class="panelEyebrow">CUSTOMER ORDERS</p>
+        <h2>Customers</h2>
+        <p class="panelDescription">Recent customer details and order activity.</p>
+    </div>
+    <span class="secondaryAction staticAction"><%= customers.length %> customers</span>
+</div>
+<div class="adminCard tableCard">
+    <div class="tableToolbar">
+        <div><h3>Customer list</h3><p>Customer details from online orders</p></div>
+        <label class="smallSearch"><span class="srOnly">Search customers</span><input id="staffCustomerSearch" type="search" placeholder="Search name, email, or phone"></label>
+    </div>
+    <div class="tableScroll">
+        <table class="dataTable">
+            <thead><tr><th>Customer</th><th>Phone</th><th>Delivery address</th><th>Orders</th><th>Total spent</th><th>Last order</th></tr></thead>
+            <tbody id="staffCustomerRows">
+                <% customers.forEach((customer) => { %>
+                    <tr>
+                        <td><strong><%= customer.name || "Customer" %></strong><small><%= customer.email || "—" %></small></td>
+                        <td><%= customer.phone || "—" %></td>
+                        <td><%= customer.address || "—" %></td>
+                        <td><%= customer.orders %></td>
+                        <td>KSh <%= Number(customer.totalSpent || 0).toLocaleString("en-KE") %></td>
+                        <td><%= new Date(customer.lastOrderAt).toLocaleDateString("en-KE") %></td>
+                    </tr>
+                <% }); %>
+                <% if (!customers.length) { %>
+                    <tr><td colspan="6">Customers will appear here after checkout.</td></tr>
+                <% } %>
+            </tbody>
+        </table>
+    </div>
+</div>
