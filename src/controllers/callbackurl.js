@@ -117,7 +117,9 @@ async function handleMpesaCallback(req, res) {
 
 async function handleMpesaC2BConfirmation(req, res){
     const callbackToken = getC2BCallbackToken();
+    console.info('[M-Pesa C2B] Confirmation callback received.');
     if (!hasValidC2BCallbackToken(req)){
+        console.warn('[M-Pesa C2B] Confirmation rejected: callback token mismatch.');
         return res.status(callbackToken ? 403 : 503).json({
             ResultCode: 1,
             ResultDesc: callbackToken
@@ -130,6 +132,7 @@ async function handleMpesaC2BConfirmation(req, res){
     const amount = Number(transaction?.TransAmount);
     const phone = transaction?.MSISDN;
     if (!receipt || !phone || !Number.isFinite(amount) || amount <= 0){
+        console.warn('[M-Pesa C2B] Confirmation acknowledged without persistence: required transaction fields are missing.');
         return acknowledge(res);
     }
     try{
@@ -137,6 +140,7 @@ async function handleMpesaC2BConfirmation(req, res){
         const registeredShortCode = getC2BShortCode(config);
         if (!registeredShortCode
             || String(transaction.BusinessShortCode || '').trim() !== registeredShortCode){
+            console.warn('[M-Pesa C2B] Confirmation rejected: business shortcode mismatch.');
             return res.status(403).json({ ResultCode: 1, ResultDesc: 'Business shortcode mismatch.' });
         }
         await paymentStore.recordPayment({
@@ -149,8 +153,15 @@ async function handleMpesaC2BConfirmation(req, res){
                 .filter((name) => typeof name === 'string' && name.trim()).join(' '),
             paidAt: new Date().toISOString()
         });
+        console.info('[M-Pesa C2B] Confirmation payment recorded.');
         return acknowledge(res);
-    } catch{
+    } catch(error){
+        console.error('[M-Pesa C2B] Confirmation failed to record.', {
+            errorName: error instanceof Error ? error.name : 'UnknownError',
+            errorCode: error && typeof error === 'object' && error.code !== undefined
+                ? String(error.code)
+                : undefined
+        });
         return res.status(500).json({ ResultCode: 1, ResultDesc: 'Payment could not be recorded.' });
     }
 }
