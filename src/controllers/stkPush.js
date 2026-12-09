@@ -1,6 +1,7 @@
 const axios = require('axios');
 const { getMpesaAccessToken } = require('../middleware/authMpesa');
 const { isVercelDeployment } = require('../db/storageMode');
+const mpesaConfigStore = require('../models/mpesaConfigStore');
 
 function maskPhone(phone) {
     const digits = String(phone || '').replace(/\D/g, '');
@@ -33,21 +34,22 @@ const getNairobiTimestamp = () => {
 };
 
 const initiateStkPush = async ({ phoneNumber, amount, accountReference, transactionDesc }) => {
-    const baseUrl = process.env.MPESA_ENV === 'production'
+    const config = await mpesaConfigStore.getActiveConfig();
+    const baseUrl = config.environment === 'production'
         ? 'https://api.safaricom.co.ke'
         : 'https://sandbox.safaricom.co.ke';
-    const shortCode = process.env.MPESA_SHORT_CODE;
-    const tillNumber = process.env.MPESA_TILL_NUMBER;
-    const passkey = process.env.MPESA_PASSKEY;
+    const shortCode = config.shortCode;
+    const tillNumber = config.tillNumber;
+    const passkey = config.passkey;
     const callbackUrl = process.env.MPESA_CALLBACK_URL;
 
-    if (!shortCode || !passkey) {
-        throw new Error('M-Pesa shortcode or passkey is not configured');
+    if (!shortCode || !passkey || !config.consumerKey || !config.consumerSecret) {
+        throw new Error('M-Pesa shortcode, Daraja credentials, or passkey is not configured');
     }
     if (!/^\d+$/.test(shortCode)) {
         throw new Error('M-Pesa shortcode must contain digits only');
     }
-    if (!tillNumber || !/^\d+$/.test(tillNumber)) {
+    if (config.accountType === 'till' && (!tillNumber || !/^\d+$/.test(tillNumber))) {
         throw new Error('Configure a numeric MPESA_TILL_NUMBER for Buy Goods');
     }
     if (!callbackUrl) {
@@ -84,7 +86,7 @@ const initiateStkPush = async ({ phoneNumber, amount, accountReference, transact
     const timestamp = getNairobiTimestamp();
     const password = Buffer.from(`${shortCode}${passkey}${timestamp}`).toString('base64');
     console.info('[M-Pesa STK] Sending request', {
-        environment: process.env.MPESA_ENV === 'production' ? 'production' : 'sandbox',
+        environment: config.environment,
         endpoint: `${baseUrl}/mpesa/stkpush/v1/processrequest`,
         callbackUrl,
         shortCode,
@@ -94,7 +96,7 @@ const initiateStkPush = async ({ phoneNumber, amount, accountReference, transact
         accountReference: reference,
         transactionDesc: description
     });
-    const accessToken = await getMpesaAccessToken();
+    const accessToken = await getMpesaAccessToken(config);
     try {
         const response = await axios.post(
             `${baseUrl}/mpesa/stkpush/v1/processrequest`,
@@ -102,10 +104,12 @@ const initiateStkPush = async ({ phoneNumber, amount, accountReference, transact
                 BusinessShortCode: shortCode,
                 Password: password,
                 Timestamp: timestamp,
-                TransactionType: 'CustomerBuyGoodsOnline',
+                TransactionType: config.accountType === 'paybill'
+                    ? 'CustomerPayBillOnline'
+                    : 'CustomerBuyGoodsOnline',
                 Amount: Math.round(numericAmount),
                 PartyA: normalizedPhone,
-                PartyB: tillNumber,
+                PartyB: config.accountType === 'paybill' ? shortCode : tillNumber,
                 PhoneNumber: normalizedPhone,
                 CallBackURL: callbackUrl,
                 AccountReference: reference,

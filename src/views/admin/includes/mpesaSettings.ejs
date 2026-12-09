@@ -1,0 +1,134 @@
+<div class="panelIntro">
+    <div>
+        <p class="panelEyebrow">PAYMENT SETTINGS</p>
+        <h2>M-Pesa business account</h2>
+        <p class="panelDescription">Choose the account used for future customer STK prompts.</p>
+    </div>
+</div>
+<section class="adminCard mpesaSettingsCard">
+    <div class="tableToolbar">
+        <div><h3>Daraja configuration</h3><p id="mpesaConfigSource">Loading saved configuration...</p></div>
+        <span class="statusPill" id="mpesaConfigStatus">Loading</span>
+    </div>
+    <form id="mpesaSettingsForm" class="mpesaSettingsForm">
+        <div class="formTwoCol">
+            <label class="fieldLabel">Account type
+                <select class="formControl" name="accountType" id="mpesaAccountType" required>
+                    <option value="till">Till / Buy Goods</option>
+                    <option value="paybill">Paybill</option>
+                </select>
+            </label>
+            <label class="fieldLabel">M-Pesa environment
+                <select class="formControl" name="environment" required>
+                    <option value="sandbox">Sandbox / test</option>
+                    <option value="production">Production / live</option>
+                </select>
+            </label>
+            <label class="fieldLabel">Business shortcode
+                <input class="formControl" name="shortCode" inputmode="numeric" pattern="[0-9]{5,12}" maxlength="12" required>
+            </label>
+            <label class="fieldLabel" id="mpesaTillField">Till number
+                <input class="formControl" name="tillNumber" inputmode="numeric" pattern="[0-9]{5,12}" maxlength="12">
+            </label>
+        </div>
+        <p class="panelDescription" id="mpesaAccountHelp">Buy Goods uses the shortcode and Till number provided by Safaricom.</p>
+        <div class="formTwoCol">
+            <label class="fieldLabel">Daraja consumer key
+                <input class="formControl" name="consumerKey" type="password" maxlength="512" autocomplete="new-password" placeholder="Leave blank to keep the saved key">
+            </label>
+            <label class="fieldLabel">Daraja consumer secret
+                <input class="formControl" name="consumerSecret" type="password" maxlength="512" autocomplete="new-password" placeholder="Leave blank to keep the saved secret">
+            </label>
+            <label class="fieldLabel">STK passkey
+                <input class="formControl" name="passkey" type="password" maxlength="512" autocomplete="new-password" placeholder="Leave blank to keep the saved passkey">
+            </label>
+        </div>
+        <p class="storageNote">Credentials are encrypted before storage and are never shown again. Set <code>MPESA_CONFIG_ENCRYPTION_KEY</code> in the server environment before saving. Changing the environment or shortcode requires new credentials. Changing these settings affects new STK prompts; it does not move funds or update old orders.</p>
+        <p class="storageNote">C2B callback registration with Safaricom is a separate setup. This page configures STK prompts only; registering Paybill/Till confirmation URLs is not automatic.</p>
+        <p class="formFeedback" id="mpesaSettingsFeedback" role="status" aria-live="polite"></p>
+        <button class="primaryAction" id="saveMpesaSettings" type="submit">Save M-Pesa settings</button>
+    </form>
+</section>
+<script>
+    (() => {
+        const form = document.getElementById("mpesaSettingsForm");
+        const feedback = document.getElementById("mpesaSettingsFeedback");
+        const saveButton = document.getElementById("saveMpesaSettings");
+        const accountType = document.getElementById("mpesaAccountType");
+        const tillField = document.getElementById("mpesaTillField");
+        const tillInput = form.elements.tillNumber;
+        const accountHelp = document.getElementById("mpesaAccountHelp");
+        const status = document.getElementById("mpesaConfigStatus");
+        const source = document.getElementById("mpesaConfigSource");
+
+        function updateAccountType(){
+            const isTill = accountType.value === "till";
+            tillField.hidden = !isTill;
+            tillInput.required = isTill;
+            accountHelp.textContent = isTill
+                ? "Buy Goods uses the shortcode and Till number provided by Safaricom."
+                : "Paybill STK uses the Paybill shortcode as both the business shortcode and destination number.";
+        }
+
+        async function loadSettings(){
+            try{
+                const response = await fetch("/pre/admin/mpesa-settings", { cache: "no-store" });
+                const result = await response.json();
+                if (!response.ok) throw new Error(result.error || "Could not load M-Pesa settings.");
+                const settings = result.settings;
+                form.elements.accountType.value = settings.accountType || "till";
+                form.elements.environment.value = settings.environment || "sandbox";
+                form.elements.shortCode.value = settings.shortCode || "";
+                form.elements.tillNumber.value = settings.tillNumber || "";
+                status.textContent = settings.credentialsConfigured ? "Configured" : "Needs credentials";
+                status.classList.toggle("statusPaid", settings.credentialsConfigured);
+                status.classList.toggle("statusPending", !settings.credentialsConfigured);
+                source.textContent = settings.source === "database"
+                    ? "Using owner-managed settings"
+                    : "Using server environment settings until owner settings are saved";
+                if (settings.credentialsConfigured){
+                    form.querySelectorAll('[name="consumerKey"], [name="consumerSecret"], [name="passkey"]')
+                        .forEach((input) => {
+                            input.placeholder = settings.source === "database"
+                                ? "Saved securely; leave blank to keep"
+                                : "Configured on server; leave blank to keep";
+                        });
+                }
+                updateAccountType();
+            } catch(error){
+                feedback.textContent = error.message;
+                feedback.classList.add("formFeedbackError");
+            }
+        }
+
+        accountType.addEventListener("change", updateAccountType);
+        form.addEventListener("submit", async (event) => {
+            event.preventDefault();
+            saveButton.disabled = true;
+            feedback.textContent = "Encrypting and saving M-Pesa settings...";
+            feedback.classList.remove("formFeedbackError");
+            try{
+                const response = await fetch("/pre/admin/mpesa-settings", {
+                    method: "PUT",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(Object.fromEntries(new FormData(form).entries()))
+                });
+                const result = await response.json();
+                if (!response.ok) throw new Error(result.error || "Could not save M-Pesa settings.");
+                feedback.textContent = "Settings saved. New STK prompts will use this business account.";
+                ["consumerKey", "consumerSecret", "passkey"].forEach((name) => {
+                    form.elements[name].value = "";
+                });
+                await loadSettings();
+            } catch(error){
+                feedback.textContent = error.message;
+                feedback.classList.add("formFeedbackError");
+            } finally{
+                saveButton.disabled = false;
+            }
+        });
+
+        updateAccountType();
+        loadSettings();
+    })();
+</script>

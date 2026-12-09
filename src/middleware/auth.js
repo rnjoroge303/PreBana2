@@ -121,6 +121,20 @@ function requireRole(requiredRole) {
     };
 }
 
+function isMpesaSettingsOwner(user) {
+    const ownerEmail = String(process.env.MPESA_SETTINGS_OWNER_EMAIL || process.env.ADMIN_EMAIL || "")
+        .trim()
+        .toLowerCase();
+    return Boolean(ownerEmail) && String(user?.email || "").trim().toLowerCase() === ownerEmail;
+}
+
+function requireMpesaSettingsOwner(req, res, next) {
+    if (!isMpesaSettingsOwner(req.authUser)) {
+        return res.status(403).json({ error: "Only the configured store owner can manage M-Pesa settings." });
+    }
+    return next();
+}
+
 function requirePermission(permission) {
     if (!STAFF_PERMISSION_OPTIONS.some((option) => option.id === permission)) {
         throw new Error(`Unknown staff permission: ${permission}`);
@@ -150,7 +164,9 @@ function requirePermission(permission) {
 module.exports = {
     clearAuthCookie,
     issueAuthCookie,
+    isMpesaSettingsOwner,
     requirePermission,
+    requireMpesaSettingsOwner,
     requireRole,
     verifyRequestUser,
     verifyLegacyRequestUser

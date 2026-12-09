@@ -3,6 +3,7 @@ const productController = require("./productController");
 const authController = require("./authController");
 const shippingStore = require("../models/shippingStore");
 const { STAFF_PERMISSION_OPTIONS } = require("../services/staffPermissions");
+const { isMpesaSettingsOwner } = require("../middleware/auth");
 
 async function showDashboard(req, res, next) {
     try {
@@ -120,6 +121,7 @@ async function showDashboard(req, res, next) {
                 String(right.createdAt || "").localeCompare(String(left.createdAt || ""))
             ),
             authUser: req.authUser,
+            canManageMpesaSettings: isMpesaSettingsOwner(req.authUser),
             workspaceBase: "/pre/admin",
             reports,
             staff,

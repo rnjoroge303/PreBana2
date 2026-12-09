@@ -1,118 +1,78 @@
 # PreBana Cosmetics
 
-PreBana is an online cosmetics storefront with customer checkout, staff point of sale, and an administrator workspace. The application uses Express and EJS, MongoDB Atlas for records, and Vercel Blob for product images.
+## Owner and staff guide
 
-## Features
+This guide explains how to use the PreBana online shop and its staff tools. You do not need to edit code to run the shop day to day.
 
-- Server-rendered storefront with product search, category filters, stock display, and shopping bag.
-- Customer accounts, order history, checkout, M-Pesa payments, and receipts.
-- Admin tools for products, customers, orders, shipping rates, staff accounts, and reports.
-- Separate admin (`/pre/admin`) and staff (`/pre/staff`) workspaces.
-- Permission-controlled staff access to POS, reports, and product viewing, addition, and editing.
-- POS sales by cash or M-Pesa, with daily sales reports and downloadable receipts.
+### Open the shop
 
-## Requirements
+Replace `your-shop-domain` with the website address provided by the person who set up your shop.
 
-- Node.js 22 or later
-- MongoDB Atlas database
-- Vercel Blob store for persistent product images on hosted deployments
-- Safaricom Daraja credentials if M-Pesa payments are enabled
+- **Customer storefront:** `https://your-shop-domain/pre/store`
+- **Owner, administrator, and staff sign-in:** `https://your-shop-domain/pre/admin/login`
+- **Staff workspace:** `https://your-shop-domain/pre/staff`
 
-## Local development
+Staff sign in through the same sign-in page as administrators. After signing in, each person is taken to the workspace allowed by their account.
 
-```powershell
-npm ci
-Copy-Item .env.example .env
-npm run dev
-```
+## What you can do
 
-Edit `.env` with your local MongoDB connection, a unique `JWT_SECRET`, and initial admin credentials before starting the server. The app listens on `PORT` or `8080` by default and redirects `/` to `/pre/store`.
+From the administrator workspace, you can manage products, customers, orders, staff access, delivery settings, M-Pesa settings, and reports.
 
-Run the test suite and source checks with:
+Staff access depends on the permissions an administrator gives them. Depending on those permissions, staff can use the point of sale, view or manage products, view customers, and access reports. Staff cannot manage administrator accounts or change store-wide settings.
 
-```sh
-npm test
-```
+At the point of sale, staff can record cash, send an M-Pesa payment prompt, or look up a payment a customer has already made. A successfully matched M-Pesa payment can only be used once.
 
-Run only the JavaScript and EJS checks with:
+## Taking and checking M-Pesa payments
 
-```sh
-npm run check
-```
+### Customer pays from an M-Pesa prompt
 
-Never commit `.env`, `.env.local`, database connection strings, or access tokens.
+The shop asks Safaricom to send a payment prompt to the customer's phone. The order remains pending until Safaricom sends the payment confirmation to the shop. Once confirmed, the order is marked paid and the receipt can be produced.
 
-## Environment configuration
+### Customer already paid
 
-Use `.env.example` as the variable-name reference. Configure secrets in the hosting provider's environment settings for deployments.
+At the point of sale, choose the option for an already-paid M-Pesa transaction and enter the transaction code and the phone number that made the payment. The shop checks its saved payment records and confirms the payer and amount before accepting it. A payment that has already been used cannot be used for another sale.
 
-| Variable | Required | Purpose |
-| --- | --- | --- |
-| `MONGODB_URI` | Yes | MongoDB Atlas connection string. URL-encode special characters in the password. |
-| `MONGODB_DB_NAME` | No | Database name; defaults to `prebana`. |
-| `NODE_ENV` | Deployment | Set to `production` for hosted deployments. |
-| `JWT_SECRET` | Yes in production | Long, unique secret used to sign sessions. |
-| `ADMIN_EMAIL` | Initial setup | Email for creating the first admin account. |
-| `ADMIN_PASSWORD` | Initial setup | Password for the first admin account; use 8–72 bytes. These values do not reset an existing account. |
-| `BLOB_READ_WRITE_TOKEN` | Non-Vercel hosts | Vercel Blob read-write token. Vercel supplies Blob access through its project connection. |
-| `MONGODB_MAX_POOL_SIZE` | No | MongoDB connection-pool limit; defaults to `10`. |
-| `MONGODB_DNS_SERVERS` | Local use only | Optional comma-separated DNS server IPs for local SRV lookup problems. Leave unset on hosted platforms. |
-| `MPESA_ENV` | For M-Pesa | `sandbox` or `production`. |
-| `MPESA_CONSUMER_KEY`, `MPESA_CONSUMER_SECRET` | For M-Pesa | Daraja API credentials. |
-| `MPESA_SHORT_CODE`, `MPESA_TILL_NUMBER`, `MPESA_PASSKEY` | For M-Pesa | Daraja business and STK Push settings. |
-| `MPESA_CALLBACK_URL` | For M-Pesa | Public HTTPS URL ending in `/api/mpesa/callback` for STK Push results. |
-| `MPESA_C2B_CALLBACK_TOKEN` | For C2B payments | Long random secret used to authenticate the C2B confirmation callback URL. |
-| `PORT` | Usually provided by host | HTTP port; defaults to `8080` locally. |
+This lookup only finds payments that have reached the shop's payment records. For payments made directly in the customer's M-Pesa app, Safaricom must first be set up to send the shop payment confirmations. If a transaction is not found, check the M-Pesa account or till statement and contact the person who maintains the shop before completing the sale. Do not rely on a screenshot alone.
 
-The app connects to MongoDB before opening its HTTP listener. Ensure `MONGODB_URI` is configured and that the host can resolve and reach Atlas. In Atlas, allow the deployment host's outbound IP addresses. Do not copy a local DNS override into Render or Vercel.
+## Changing the shop's Till or Paybill
 
-## Data and image storage
+The designated owner administrator can open **M-Pesa settings** in the administrator workspace and set the account used for future customer payment prompts.
 
-- MongoDB stores users, products, orders, shipping configuration, and inventory operations.
-- Successful STK callbacks and M-Pesa C2B confirmation callbacks are stored in the `mpesaPayments` collection. Configure the Daraja C2B confirmation URL as `https://<your-domain>/api/mpesa/c2b/confirmation?token=<MPESA_C2B_CALLBACK_TOKEN>`; the POS checks the transaction code, payer phone, and sale total, and prevents a payment from being redeemed more than once.
-- If the products collection is empty, the initial catalog is seeded from `src/data/data.json`. Other collections are not imported from MySQL or populated with sample records.
-- New database records persist across code deployments; updating the source does not overwrite existing MongoDB collections.
-- Product image files are stored in Vercel Blob. MongoDB stores the image URLs and product metadata.
-- Vercel uses its project Blob connection. On Render or another non-Vercel host, create a Blob read-write token and set `BLOB_READ_WRITE_TOKEN` in the host's environment. Without Blob configuration, local development stores uploaded images on disk, which is not durable on most hosted services.
-- Product uploads accept JPEG, PNG, WebP, and AVIF images, up to six images per upload. Vercel enforces a 4 MB combined upload limit; other hosts enforce a 5 MB per-image limit.
+1. Select **Till / Buy Goods** or **Paybill**.
+2. Select **Sandbox / test** while testing, or **Production / live** only after Safaricom has enabled the live account and credentials.
+3. Enter the shortcode and, for Till, the Till number.
+4. Enter the Daraja consumer key, consumer secret, and STK passkey supplied for the selected account.
+5. Save the settings and verify the setup with a test before using it with customers.
 
-## Deploying
+The secret fields are cleared after saving and are not displayed again. Leave them blank to keep saved credentials when the shortcode and environment have not changed. Enter new credentials when changing the shortcode or switching between sandbox and production.
 
-### Render
+Changing these settings affects **new payment prompts only**. It does not move money, change old orders, or register payment-confirmation URLs with Safaricom. C2B confirmation for customers who pay without a prompt must be configured separately by the person who maintains the app. Paybill and Till details can differ between Safaricom products, so verify the required setup with Safaricom before accepting live payments.
 
-Create a Node.js web service for this repository:
+The settings page is restricted to the designated owner account. By default, this is the initial administrator account. The person who hosts the app can set a different owner account if needed.
 
-- **Build command:** `npm ci`
-- **Start command:** `npm start`
+## Staff accounts
 
-Set the required MongoDB and JWT variables in Render's Environment settings. Add `BLOB_READ_WRITE_TOKEN` for durable product images and configure the M-Pesa variables if needed. Render supplies `PORT`; do not hardcode a production port. Use the Render service's outbound IP information when configuring Atlas Network Access.
+An administrator creates staff accounts from the **Staff** section and chooses which parts of the workspace each person can use. Give each person their own account; do not share administrator credentials. If a staff member needs access to a section they cannot see, ask an administrator to review their permissions.
 
-### Vercel
+## If something goes wrong
 
-The Vercel configuration routes requests through `api/index.js` and includes PDFKit's dynamically loaded standard-font files in the serverless function bundle. Connect the repository to Vercel and configure `MONGODB_URI`, `MONGODB_DB_NAME`, and `JWT_SECRET` in the required deployment environments. Connect the Blob store to the Vercel project to provide Blob access. Configure the M-Pesa callback URL to the deployed HTTPS domain.
+- **An order is still pending:** Check the M-Pesa transaction and allow time for Safaricom's confirmation. Avoid sending repeated payment prompts until the first attempt has been checked.
+- **A payment code is not found:** Confirm the transaction code and payer phone number, and check that the payment reached the shop's registered payment records. A code that was already used cannot be redeemed again.
+- **A receipt or report will not download:** Try again once. If it still fails, contact the person who maintains the app and provide the order or report date and the error message. Do not send passwords or payment credentials.
+- **You cannot sign in:** Check that you are using the right email and password. Ask an administrator to confirm that your account is active; staff accounts are managed by administrators.
+- **The product image or shop data is missing:** Contact the person who maintains the app rather than re-entering large amounts of data. They can check the image storage, database, and backups.
 
-### GitHub Actions
+## Protecting the shop
 
-`.github/workflows/ci.yml` runs `npm ci` and `npm test` on pull requests and pushes to `main`. On pushes to `main`, it also triggers Vercel using the `VERCEL_DEPLOY_HOOK_URL` repository secret. If deploying only to Render, update or disable that Vercel-specific workflow step.
+- Keep passwords, Safaricom credentials, and encryption keys private. Do not send them in chat or commit them to GitHub.
+- Use a separate account for each administrator and staff member. Remove access when someone no longer works with the shop.
+- Ask the person who maintains the app to confirm that MongoDB backups are enabled. A software deployment is not a backup.
+- Use production payment settings only with Safaricom-approved live credentials. Sandbox is for testing and does not collect real customer payments.
 
-## Staff access
+## For the person setting up or maintaining the app
 
-Sign in at `/pre/admin/login`. Staff accounts are redirected to `/pre/staff`; admins use `/pre/admin`. Their sessions use separate cookies, so both workspaces can be open in separate tabs.
+The shop needs a live website, a MongoDB database for products, orders, and accounts, and image storage for product photos. M-Pesa requires Safaricom Daraja credentials and public HTTPS callback URLs.
 
-Admins create staff accounts and grant permissions from the Staff panel. New accounts default to POS access. Product addition or editing also grants catalog viewing. Staff can be granted customer viewing separately. Staff permissions are checked against MongoDB on protected requests; staff management, shipping settings, order management, and product deletion remain admin-only.
+Before the owner saves M-Pesa settings, configure `MPESA_CONFIG_ENCRYPTION_KEY` in the hosting provider. It must be a private 32-byte key represented by 64 hexadecimal characters. Keep the same key in every deployment that uses the same database; changing or losing it makes saved M-Pesa credentials unreadable. The owner email defaults to `ADMIN_EMAIL`; set `MPESA_SETTINGS_OWNER_EMAIL` to designate a different administrator.
 
-## Project layout
-
-```text
-api/                 Vercel serverless entry point
-public/              Static assets and local development uploads
-scripts/             JavaScript and EJS validation
-src/controllers/     Request handlers
-src/data/             Initial product catalog
-src/db/               MongoDB and storage configuration
-src/models/           MongoDB-backed data stores
-src/routes/           Express routes
-src/services/         Shared domain services
-src/views/            EJS templates
-test/                 Automated tests
-```
+Keep deployment secrets in the hosting provider's private environment settings. For local development, use a local `.env` file and never commit it. The example variable names are in [.env.example](./.env.example). After changing the app or its settings, test the sandbox and verify payment callbacks, receipts, reports, and image uploads before relying on the live shop.

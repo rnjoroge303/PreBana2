@@ -8,7 +8,8 @@ const posController = require('../controllers/posController');
 const orderStore = require('../models/orderStore');
 const authController = require('../controllers/authController');
 const shippingController = require('../controllers/shippingController');
-const { requirePermission, requireRole } = require('../middleware/auth');
+const mpesaConfigController = require('../controllers/mpesaConfigController');
+const { requireMpesaSettingsOwner, requirePermission, requireRole } = require('../middleware/auth');
 const { adminRouter: adminSubRoutes, staffRouter: staffSubRoutes } = require('./subRoutes');
 const router = express.Router()
 
@@ -215,6 +216,8 @@ router.put('/admin/staff/:id/permissions', requireRole('admin'), authController.
 router.delete('/admin/staff/:id', requireRole('admin'), authController.deleteStaffAccount);
 router.get('/admin/shipping', requireRole('admin'), shippingController.listShippingRates);
 router.put('/admin/shipping', requireRole('admin'), shippingController.updateShippingRates);
+router.get('/admin/mpesa-settings', requireRole('admin'), requireMpesaSettingsOwner, mpesaConfigController.getSettings);
+router.put('/admin/mpesa-settings', requireRole('admin'), requireMpesaSettingsOwner, mpesaConfigController.updateSettings);
 router.get('/admin/orders/payment-status', requireRole('admin'), async (req, res, next) => {
     try {
         res.set('Cache-Control', 'no-store');

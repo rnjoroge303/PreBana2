@@ -26,6 +26,17 @@ test("admin product image paths bypass browser URL validation", async () => {
     assert.match(dashboardScript, /input\.type = "text";\s*input\.inputMode = "url";/);
 });
 
+test("admin M-Pesa settings UI supports Till and Paybill without rendering saved secrets", async () => {
+    const html = await ejs.renderFile(path.join(viewsDirectory, "admin", "includes", "mpesaSettings.ejs"));
+
+    assert.match(html, /value="till">Till \/ Buy Goods/);
+    assert.match(html, /value="paybill">Paybill/);
+    assert.match(html, /name="consumerSecret" type="password"/);
+    assert.match(html, /Credentials are encrypted before storage/);
+    assert.match(html, /C2B callback registration with Safaricom is a separate setup/);
+    assert.doesNotMatch(html, /name="consumerSecret"[^>]*value=/);
+});
+
 test("storefront offers public browsing and shows account actions based on sign-in state", async () => {
     const viewPath = path.join(viewsDirectory, "client", "home.ejs");
     const guestHtml = await ejs.renderFile(viewPath, {

@@ -1,0 +1,24 @@
+const mpesaConfigStore = require("../models/mpesaConfigStore");
+
+async function getSettings(req, res, next){
+    try{
+        res.set("Cache-Control", "no-store");
+        return res.json({ settings: await mpesaConfigStore.getPublicSettings() });
+    } catch(error){
+        return next(error);
+    }
+}
+
+async function updateSettings(req, res, next){
+    try{
+        const settings = await mpesaConfigStore.updateSettings(req.body, req.authUser.id);
+        return res.json({ success: true, settings });
+    } catch(error){
+        if (/^(Choose|Enter|Do not enter|MPESA_CONFIG_ENCRYPTION_KEY)/.test(error.message)){
+            return res.status(400).json({ error: error.message });
+        }
+        return next(error);
+    }
+}
+
+module.exports = { getSettings, updateSettings };

@@ -1463,6 +1463,20 @@ a {
     margin: 10px 0 14px;
 }
 
+.mpesaSettingsCard {
+    display: grid;
+    gap: 18px;
+}
+
+.mpesaSettingsForm {
+    display: grid;
+    gap: 14px;
+}
+
+.mpesaSettingsForm .storageNote {
+    margin: 0;
+}
+
 .reportMetrics {
     grid-template-columns: repeat(3, minmax(0, 1fr));
 }
