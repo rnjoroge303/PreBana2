@@ -37,6 +37,34 @@ test("admin M-Pesa settings UI supports Till and Paybill without rendering saved
     assert.doesNotMatch(html, /name="consumerSecret"[^>]*value=/);
 });
 
+test("admin orders allow deleting failed orders and show physical-sale receipt actions", async () => {
+    const html = await ejs.renderFile(path.join(viewsDirectory, "admin", "includes", "orders.ejs"), {
+        allOrders: [
+            {
+                id: "FAILED-ORDER",
+                paymentStatus: "failed",
+                salesChannel: "online",
+                createdAt: "2026-12-09T10:00:00.000Z",
+                customer: { name: "Customer", phone: "0712345678" },
+                total: 250
+            },
+            {
+                id: "PHYSICAL-PENDING",
+                paymentStatus: "pending",
+                salesChannel: "physical",
+                createdAt: "2026-12-09T10:01:00.000Z",
+                customer: { name: "Walk-in customer", phone: "0712345678" },
+                total: 300
+            }
+        ]
+    });
+
+    assert.match(html, /Delete failed order/);
+    assert.match(html, /class="rowAction order-receipt" data-order-id="PHYSICAL-PENDING" data-channel="physical" disabled/);
+    assert.match(html, /Available after payment is confirmed/);
+    assert.match(html, /data-order-row/);
+});
+
 test("storefront offers public browsing and shows account actions based on sign-in state", async () => {
     const viewPath = path.join(viewsDirectory, "client", "home.ejs");
     const guestHtml = await ejs.renderFile(viewPath, {
