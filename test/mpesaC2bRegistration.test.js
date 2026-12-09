@@ -1,0 +1,203 @@
+const assert = require("node:assert/strict");
+const test = require("node:test");
+const { getC2BCallbackToken } = require("../src/services/mpesaC2b");
+
+function installRegistration(config, darajaResponse, tokenError){
+    const registrationPath = require.resolve("../src/services/mpesaC2bRegistration");
+    const authPath = require.resolve("../src/middleware/authMpesa");
+    const configPath = require.resolve("../src/models/mpesaConfigStore");
+    const axiosPath = require.resolve("axios");
+    const previousModules = new Map([
+        [registrationPath, require.cache[registrationPath]],
+        [authPath, require.cache[authPath]],
+        [configPath, require.cache[configPath]],
+        [axiosPath, require.cache[axiosPath]]
+    ]);
+    const previousEnvironment = {
+        callbackUrl: process.env.MPESA_CALLBACK_URL,
+        callbackToken: process.env.MPESA_C2B_CALLBACK_TOKEN
+    };
+    let request;
+    require.cache[authPath] = {
+        id: authPath,
+        filename: authPath,
+        loaded: true,
+        exports: {
+            async getMpesaAccessToken(){
+                if (tokenError) throw tokenError;
+                return "test-access-token";
+            }
+        }
+    };
+    require.cache[configPath] = {
+        id: configPath,
+        filename: configPath,
+        loaded: true,
+        exports: { async getActiveConfig(){ return config; } }
+    };
+    require.cache[axiosPath] = {
+        id: axiosPath,
+        filename: axiosPath,
+        loaded: true,
+        exports: {
+            async post(url, body, options){
+                request = { url, body, options };
+                return darajaResponse;
+            }
+        }
+    };
+    process.env.MPESA_CALLBACK_URL = "https://shop.example/api/mpesa/callback";
+    process.env.MPESA_C2B_CALLBACK_TOKEN = "private-MPESA-c2b-token";
+    delete require.cache[registrationPath];
+
+    return {
+        get registerC2BUrls(){ return require(registrationPath).registerC2BUrls; },
+        get request(){ return request; },
+        restore(){
+            for (const [modulePath, cachedModule] of previousModules){
+                delete require.cache[modulePath];
+                if (cachedModule) require.cache[modulePath] = cachedModule;
+            }
+            if (previousEnvironment.callbackUrl === undefined) delete process.env.MPESA_CALLBACK_URL;
+            else process.env.MPESA_CALLBACK_URL = previousEnvironment.callbackUrl;
+            if (previousEnvironment.callbackToken === undefined) delete process.env.MPESA_C2B_CALLBACK_TOKEN;
+            else process.env.MPESA_C2B_CALLBACK_TOKEN = previousEnvironment.callbackToken;
+        }
+    };
+}
+
+test("C2B URL registration sends secured callbacks and Completed response type", async () => {
+    const dependencies = installRegistration({
+        accountType: "paybill",
+        environment: "production",
+        shortCode: "600984",
+        consumerKey: "consumer-key",
+        consumerSecret: "consumer-secret"
+    }, {
+        data: {
+            ResponseCode: "0",
+            ResponseDescription: "Success",
+            OriginatorCoversationID: "registration-123"
+        }
+    });
+
+    try{
+        const result = await dependencies.registerC2BUrls();
+        const callbackToken = getC2BCallbackToken();
+        assert.equal(dependencies.request.url, "https://api.safaricom.co.ke/mpesa/c2b/v2/registerurl");
+        assert.equal(dependencies.request.options.headers.Authorization, "Bearer test-access-token");
+        assert.deepEqual(dependencies.request.body, {
+            ShortCode: "600984",
+            ResponseType: "Completed",
+            ValidationURL: `https://shop.example/api/c2b/validation?token=${callbackToken}`,
+            ConfirmationURL: `https://shop.example/api/c2b/confirmation?token=${callbackToken}`
+        });
+        assert.match(callbackToken, /^[a-f0-9]{64}$/);
+        assert.doesNotMatch(dependencies.request.body.ValidationURL, /mpesa/i);
+        assert.doesNotMatch(dependencies.request.body.ConfirmationURL, /mpesa/i);
+        assert.equal(result.environment, "production");
+        assert.equal(result.requestId, "registration-123");
+        assert.equal(JSON.stringify(result).includes("private-MPESA-c2b-token"), false);
+    } finally{
+        dependencies.restore();
+    }
+});
+
+test("C2B URL registration rejects missing callback token and Safaricom errors", async () => {
+    const missingTokenDependencies = installRegistration({
+        environment: "sandbox",
+        shortCode: "600984",
+        consumerKey: "consumer-key",
+        consumerSecret: "consumer-secret"
+    }, { data: { ResponseCode: "0" } });
+    const callbackToken = process.env.MPESA_C2B_CALLBACK_TOKEN;
+    try{
+        delete process.env.MPESA_C2B_CALLBACK_TOKEN;
+        await assert.rejects(
+            missingTokenDependencies.registerC2BUrls(),
+            (error) => error.statusCode === 400 && /MPESA_C2B_CALLBACK_TOKEN/.test(error.message)
+        );
+    } finally{
+        if (callbackToken === undefined) delete process.env.MPESA_C2B_CALLBACK_TOKEN;
+        else process.env.MPESA_C2B_CALLBACK_TOKEN = callbackToken;
+        missingTokenDependencies.restore();
+    }
+
+    const failedDependencies = installRegistration({
+        environment: "sandbox",
+        shortCode: "600984",
+        consumerKey: "consumer-key",
+        consumerSecret: "consumer-secret"
+    }, { data: { ResponseCode: "500", ResponseDescription: "URLs are already registered." } });
+    try{
+        await assert.rejects(
+            failedDependencies.registerC2BUrls(),
+            (error) => error.statusCode === 502 && /already registered/.test(error.message)
+        );
+    } finally{
+        failedDependencies.restore();
+    }
+});
+
+test("C2B URL registration identifies an access-token service failure separately", async () => {
+    const tokenError = new Error("Safaricom token service unavailable");
+    tokenError.response = {
+        data: { errorMessage: "Service is currently unreachable. Please try again later" }
+    };
+    const dependencies = installRegistration({
+        environment: "sandbox",
+        shortCode: "174379",
+        consumerKey: "consumer-key",
+        consumerSecret: "consumer-secret"
+    }, { data: { ResponseCode: "0" } }, tokenError);
+
+    try{
+        await assert.rejects(
+            dependencies.registerC2BUrls(),
+            (error) => error.statusCode === 502
+                && /access-token request failed: Service is currently unreachable/.test(error.message)
+        );
+        assert.equal(dependencies.request, undefined);
+    } finally{
+        dependencies.restore();
+    }
+});
+
+test("C2B URL registration uses the Till number for a Buy Goods account", async () => {
+    const dependencies = installRegistration({
+        accountType: "till",
+        environment: "production",
+        shortCode: "174379",
+        tillNumber: "600984",
+        consumerKey: "consumer-key",
+        consumerSecret: "consumer-secret"
+    }, { data: { ResponseCode: "0", ResponseDescription: "Success" } });
+
+    try{
+        const result = await dependencies.registerC2BUrls();
+        assert.equal(dependencies.request.url, "https://api.safaricom.co.ke/mpesa/c2b/v2/registerurl");
+        assert.equal(dependencies.request.body.ShortCode, "600984");
+        assert.equal(result.shortCode, "600984");
+    } finally{
+        dependencies.restore();
+    }
+});
+
+test("sandbox C2B registration uses the C2B test shortcode instead of the STK shortcode", async () => {
+    const dependencies = installRegistration({
+        accountType: "paybill",
+        environment: "sandbox",
+        shortCode: "174379",
+        consumerKey: "consumer-key",
+        consumerSecret: "consumer-secret"
+    }, { data: { ResponseCode: "0", ResponseDescription: "Success" } });
+
+    try{
+        const result = await dependencies.registerC2BUrls();
+        assert.equal(dependencies.request.url, "https://sandbox.safaricom.co.ke/mpesa/c2b/v2/registerurl");
+        assert.equal(dependencies.request.body.ShortCode, "600984");
+        assert.equal(result.shortCode, "600984");
+    } finally{
+        dependencies.restore();
+    }
+});

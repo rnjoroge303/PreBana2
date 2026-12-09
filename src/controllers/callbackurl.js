@@ -1,6 +1,8 @@
 const crypto = require('node:crypto');
 const checkoutController = require('./checkoutController');
 const paymentStore = require('../models/paymentStore');
+const mpesaConfigStore = require('../models/mpesaConfigStore');
+const { getC2BCallbackToken, getC2BShortCode } = require('../services/mpesaC2b');
 
 function acknowledge(res) {
     return res.status(200).json({ ResultCode: 0, ResultDesc: 'Accepted' });
@@ -27,6 +29,36 @@ function getPayerName(metadata) {
         metadata.LastName
     ].filter((value) => typeof value === 'string' && value.trim()).join(' ');
     return typeof name === 'string' ? name.trim().slice(0, 100) || null : null;
+}
+
+function hasValidC2BCallbackToken(req){
+    const configuredToken = Buffer.from(getC2BCallbackToken());
+    const submittedToken = Buffer.from(String(req.query?.token || ''));
+    return configuredToken.length > 0
+        && configuredToken.length === submittedToken.length
+        && crypto.timingSafeEqual(configuredToken, submittedToken);
+}
+
+async function handleMpesaC2BValidation(req, res){
+    if (!hasValidC2BCallbackToken(req)){
+        return res.status(403).json({ ResultCode: 'C2B00016', ResultDesc: 'Rejected' });
+    }
+    try{
+        const transaction = req.body;
+        const config = await mpesaConfigStore.getActiveConfig();
+        const registeredShortCode = getC2BShortCode(config);
+        const shortCode = String(transaction?.BusinessShortCode || '').trim();
+        if (!/^\d{5,12}$/.test(shortCode) || shortCode !== registeredShortCode){
+            return res.status(200).json({ ResultCode: 'C2B00015', ResultDesc: 'Rejected' });
+        }
+        const amount = Number(transaction?.TransAmount);
+        if (!Number.isFinite(amount) || amount <= 0 || !Number.isInteger(amount)){
+            return res.status(200).json({ ResultCode: 'C2B00013', ResultDesc: 'Rejected' });
+        }
+        return res.status(200).json({ ResultCode: '0', ResultDesc: 'Accepted' });
+    } catch{
+        return res.status(500).json({ ResultCode: 'C2B00016', ResultDesc: 'Could not validate payment.' });
+    }
 }
 
 async function handleMpesaCallback(req, res) {
@@ -84,13 +116,13 @@ async function handleMpesaCallback(req, res) {
 }
 
 async function handleMpesaC2BConfirmation(req, res){
-    const configuredToken = Buffer.from(String(process.env.MPESA_C2B_CALLBACK_TOKEN || ''));
-    const submittedToken = Buffer.from(String(req.query?.token || ''));
-    if (!configuredToken.length || configuredToken.length !== submittedToken.length
-        || !crypto.timingSafeEqual(configuredToken, submittedToken)){
-        return res.status(configuredToken.length ? 403 : 503).json({
+    const callbackToken = getC2BCallbackToken();
+    if (!hasValidC2BCallbackToken(req)){
+        return res.status(callbackToken ? 403 : 503).json({
             ResultCode: 1,
-            ResultDesc: configuredToken.length ? 'Unauthorized callback.' : 'C2B callback token is not configured.'
+            ResultDesc: callbackToken
+                ? 'Unauthorized callback.'
+                : 'C2B callback token is not configured.'
         });
     }
     const transaction = req.body;
@@ -101,6 +133,12 @@ async function handleMpesaC2BConfirmation(req, res){
         return acknowledge(res);
     }
     try{
+        const config = await mpesaConfigStore.getActiveConfig();
+        const registeredShortCode = getC2BShortCode(config);
+        if (!registeredShortCode
+            || String(transaction.BusinessShortCode || '').trim() !== registeredShortCode){
+            return res.status(403).json({ ResultCode: 1, ResultDesc: 'Business shortcode mismatch.' });
+        }
         await paymentStore.recordPayment({
             receipt,
             phone,
@@ -117,4 +155,9 @@ async function handleMpesaC2BConfirmation(req, res){
     }
 }
 
-module.exports = { getPayerName, handleMpesaCallback, handleMpesaC2BConfirmation };
+module.exports = {
+    getPayerName,
+    handleMpesaCallback,
+    handleMpesaC2BConfirmation,
+    handleMpesaC2BValidation
+};

@@ -1492,6 +1492,26 @@ a {
     margin: 0;
 }
 
+.c2bRegistration {
+    display: grid;
+    gap: 8px;
+    margin-top: 20px;
+    padding-top: 18px;
+    border-top: 1px solid var(--admin-line);
+}
+
+.c2bRegistration h3 {
+    margin: 0;
+    color: var(--admin-ink);
+    font-family: "Manrope", sans-serif;
+    font-size: 0.95rem;
+}
+
+.c2bRegistration .panelDescription,
+.c2bRegistration .storageNote {
+    margin: 0;
+}
+
 .reportMetrics {
     grid-template-columns: repeat(3, minmax(0, 1fr));
 }

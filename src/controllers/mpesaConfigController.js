@@ -1,4 +1,5 @@
 const mpesaConfigStore = require("../models/mpesaConfigStore");
+const { registerC2BUrls } = require("../services/mpesaC2bRegistration");
 
 async function getSettings(req, res, next){
     try{
@@ -21,4 +22,16 @@ async function updateSettings(req, res, next){
     }
 }
 
-module.exports = { getSettings, updateSettings };
+async function registerC2B(req, res, next){
+    try{
+        const registration = await registerC2BUrls();
+        return res.json({ success: true, registration });
+    } catch(error){
+        if (error.statusCode){
+            return res.status(error.statusCode).json({ error: error.message });
+        }
+        return next(error);
+    }
+}
+
+module.exports = { getSettings, registerC2B, updateSettings };

@@ -33,7 +33,10 @@ test("admin M-Pesa settings UI supports Till and Paybill without rendering saved
     assert.match(html, /value="paybill">Paybill/);
     assert.match(html, /name="consumerSecret" type="password"/);
     assert.match(html, /Credentials are encrypted before storage/);
-    assert.match(html, /C2B callback registration with Safaricom is a separate setup/);
+    assert.match(html, /id="registerC2bUrls"/);
+    assert.match(html, /MPESA_C2B_CALLBACK_TOKEN/);
+    assert.match(html, /Validation fallback is set to Completed/i);
+    assert.match(html, /tillInput\.disabled = !isTill;\s*if \(!isTill\) tillInput\.value = "";/);
     assert.doesNotMatch(html, /name="consumerSecret"[^>]*value=/);
 });
 

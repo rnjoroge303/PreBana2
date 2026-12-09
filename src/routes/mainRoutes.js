@@ -223,6 +223,7 @@ router.put('/admin/shipping', requireRole('admin'), shippingController.updateShi
 router.get('/admin/activity-logs', requireRole('admin'), activityLogController.listActivity);
 router.get('/admin/mpesa-settings', requireRole('admin'), requireMpesaSettingsOwner, mpesaConfigController.getSettings);
 router.put('/admin/mpesa-settings', requireRole('admin'), requireMpesaSettingsOwner, mpesaConfigController.updateSettings);
+router.post('/admin/mpesa-settings/c2b-registration', requireRole('admin'), requireMpesaSettingsOwner, mpesaConfigController.registerC2B);
 router.get('/admin/orders/payment-status', requireRole('admin'), async (req, res, next) => {
     try {
         res.set('Cache-Control', 'no-store');

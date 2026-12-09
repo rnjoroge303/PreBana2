@@ -1,14 +1,17 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
+const { getC2BCallbackToken } = require("../src/services/mpesaC2b");
 
 function installCallbackDependencies(){
     const callbackPath = require.resolve("../src/controllers/callbackurl");
     const checkoutPath = require.resolve("../src/controllers/checkoutController");
     const paymentPath = require.resolve("../src/models/paymentStore");
+    const configPath = require.resolve("../src/models/mpesaConfigStore");
     const previousModules = new Map([
         [callbackPath, require.cache[callbackPath]],
         [checkoutPath, require.cache[checkoutPath]],
-        [paymentPath, require.cache[paymentPath]]
+        [paymentPath, require.cache[paymentPath]],
+        [configPath, require.cache[configPath]]
     ]);
     const recordedPayments = [];
     require.cache[checkoutPath] = {
@@ -31,6 +34,12 @@ function installCallbackDependencies(){
                 return payment;
             }
         }
+    };
+    require.cache[configPath] = {
+        id: configPath,
+        filename: configPath,
+        loaded: true,
+        exports: { async getActiveConfig(){ return { shortCode: "600984" }; } }
     };
     delete require.cache[callbackPath];
     return {
@@ -110,11 +119,12 @@ test("C2B callback requires its configured token and persists valid payments", a
 
         const accepted = response();
         await dependencies.controller.handleMpesaC2BConfirmation({
-            query: { token: "test-c2b-token" },
+            query: { token: getC2BCallbackToken() },
             body: {
                 TransID: "C2B12345",
                 TransAmount: "500",
                 MSISDN: "254712345678",
+                BusinessShortCode: "600984",
                 BillRefNumber: "TILL-1"
             }
         }, accepted);
@@ -123,6 +133,46 @@ test("C2B callback requires its configured token and persists valid payments", a
         assert.equal(dependencies.recordedPayments[0].receipt, "C2B12345");
         assert.equal(dependencies.recordedPayments[0].amount, 500);
         assert.equal(dependencies.recordedPayments[0].accountReference, "TILL-1");
+    } finally{
+        if (previousToken === undefined) delete process.env.MPESA_C2B_CALLBACK_TOKEN;
+        else process.env.MPESA_C2B_CALLBACK_TOKEN = previousToken;
+        dependencies.restore();
+    }
+});
+
+test("C2B validation authenticates callbacks and checks shortcode and whole-number amount", async () => {
+    const dependencies = installCallbackDependencies();
+    const previousToken = process.env.MPESA_C2B_CALLBACK_TOKEN;
+    process.env.MPESA_C2B_CALLBACK_TOKEN = "test-c2b-token";
+    try{
+        const unauthorized = response();
+        await dependencies.controller.handleMpesaC2BValidation({
+            query: {},
+            body: { BusinessShortCode: "600984", TransAmount: "5.00" }
+        }, unauthorized);
+        assert.equal(unauthorized.statusCode, 403);
+        assert.equal(unauthorized.body.ResultCode, "C2B00016");
+
+        const accepted = response();
+        await dependencies.controller.handleMpesaC2BValidation({
+            query: { token: getC2BCallbackToken() },
+            body: { BusinessShortCode: "600984", TransAmount: "5.00" }
+        }, accepted);
+        assert.deepEqual(accepted.body, { ResultCode: "0", ResultDesc: "Accepted" });
+
+        const invalidAmount = response();
+        await dependencies.controller.handleMpesaC2BValidation({
+            query: { token: getC2BCallbackToken() },
+            body: { BusinessShortCode: "600984", TransAmount: "0" }
+        }, invalidAmount);
+        assert.equal(invalidAmount.body.ResultCode, "C2B00013");
+
+        const invalidShortCode = response();
+        await dependencies.controller.handleMpesaC2BValidation({
+            query: { token: getC2BCallbackToken() },
+            body: { BusinessShortCode: "123456", TransAmount: "5" }
+        }, invalidShortCode);
+        assert.equal(invalidShortCode.body.ResultCode, "C2B00015");
     } finally{
         if (previousToken === undefined) delete process.env.MPESA_C2B_CALLBACK_TOKEN;
         else process.env.MPESA_C2B_CALLBACK_TOKEN = previousToken;

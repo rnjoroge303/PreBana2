@@ -46,7 +46,14 @@ The designated owner administrator can open **M-Pesa settings** in the administr
 
 The secret fields are cleared after saving and are not displayed again. Leave them blank to keep saved credentials when the shortcode and environment have not changed. Enter new credentials when changing the shortcode or switching between sandbox and production.
 
-Changing these settings affects **new payment prompts only**. It does not move money, change old orders, or register payment-confirmation URLs with Safaricom. C2B confirmation for customers who pay without a prompt must be configured separately by the person who maintains the app. Paybill and Till details can differ between Safaricom products, so verify the required setup with Safaricom before accepting live payments.
+Changing these settings affects **new STK prompts** only. It does not move money or change old orders. To receive payments made directly through the M-Pesa App, USSD, or SIM Toolkit, configure the C2B callback settings and register the URLs from this page:
+
+1. In the hosting provider, set `MPESA_CALLBACK_URL` to this app's public HTTPS STK callback address and set `MPESA_C2B_CALLBACK_TOKEN` to a private random secret.
+2. Save the correct shortcode, Daraja credentials, and sandbox/production environment in M-Pesa settings.
+3. Select **Register C2B URLs with Safaricom**. Sandbox registration uses Daraja's C2B test shortcode `600984`, which is different from the STK test shortcode. Production registration uses the saved Paybill shortcode or Till number. The validation fallback is **Completed**; the app validates the shortcode and amount, then records successful transactions through the confirmation callback.
+4. Use the Daraja C2B simulator for sandbox tests. For production, Safaricom must enable C2B for the business shortcode.
+
+Safaricom may reject another registration if URLs are already attached to the shortcode. Contact Safaricom to remove an existing registration before changing registered URLs. Once C2B confirmations are received, staff can match the transaction code and payer phone at POS; each payment can only be redeemed once. Verify the account setup with Safaricom before using it with customers.
 
 The settings page is available to the bootstrap administrator and the separate owner administrator. The bootstrap login configured with `ADMIN_EMAIL` and `ADMIN_PASSWORD` remains unchanged as a fallback.
 

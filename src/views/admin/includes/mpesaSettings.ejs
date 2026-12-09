@@ -44,16 +44,22 @@
             </label>
         </div>
         <p class="storageNote">Credentials are encrypted before storage and are never shown again. Set <code>MPESA_CONFIG_ENCRYPTION_KEY</code> in the server environment before saving. Changing the environment or shortcode requires new credentials. Changing these settings affects new STK prompts; it does not move funds or update old orders.</p>
-        <p class="storageNote">C2B callback registration with Safaricom is a separate setup. This page configures STK prompts only; registering Paybill/Till confirmation URLs is not automatic.</p>
         <p class="formFeedback" id="mpesaSettingsFeedback" role="status" aria-live="polite"></p>
         <button class="primaryAction" id="saveMpesaSettings" type="submit">Save M-Pesa settings</button>
     </form>
+    <div class="c2bRegistration">
+        <h3>Customer-to-Business (C2B) payments</h3>
+        <p class="panelDescription">Register Safaricom confirmation URLs so payments customers make from M-Pesa App, USSD, or SIM Toolkit are saved for staff to verify and redeem.</p>
+        <p class="storageNote">Sandbox C2B uses Daraja's test shortcode 600984; production uses your configured Paybill shortcode or Till number. Registration also requires the public HTTPS host in <code>MPESA_CALLBACK_URL</code> and the private <code>MPESA_C2B_CALLBACK_TOKEN</code>. If Safaricom reports that URLs are already registered, contact Safaricom to remove the existing registration before registering different URLs. Validation fallback is set to Completed.</p>
+        <button class="secondaryAction" id="registerC2bUrls" type="button">Register C2B URLs with Safaricom</button>
+    </div>
 </section>
 <script>
     (() => {
         const form = document.getElementById("mpesaSettingsForm");
         const feedback = document.getElementById("mpesaSettingsFeedback");
         const saveButton = document.getElementById("saveMpesaSettings");
+        const registerButton = document.getElementById("registerC2bUrls");
         const accountType = document.getElementById("mpesaAccountType");
         const tillField = document.getElementById("mpesaTillField");
         const tillInput = form.elements.tillNumber;
@@ -65,6 +71,8 @@
             const isTill = accountType.value === "till";
             tillField.hidden = !isTill;
             tillInput.required = isTill;
+            tillInput.disabled = !isTill;
+            if (!isTill) tillInput.value = "";
             accountHelp.textContent = isTill
                 ? "Buy Goods uses the shortcode and Till number provided by Safaricom."
                 : "Paybill STK uses the Paybill shortcode as both the business shortcode and destination number.";
@@ -125,6 +133,26 @@
                 feedback.classList.add("formFeedbackError");
             } finally{
                 saveButton.disabled = false;
+            }
+        });
+
+        registerButton.addEventListener("click", async () => {
+            if (!window.confirm("Register C2B callback URLs for the currently configured shortcode and environment? Safaricom may require support to remove an existing registration before you can change these URLs.")){
+                return;
+            }
+            registerButton.disabled = true;
+            feedback.textContent = "Registering C2B URLs with Safaricom...";
+            feedback.classList.remove("formFeedbackError");
+            try{
+                const response = await fetch("/pre/admin/mpesa-settings/c2b-registration", { method: "POST" });
+                const result = await response.json();
+                if (!response.ok) throw new Error(result.error || "Could not register C2B URLs.");
+                feedback.textContent = `C2B URLs registered for shortcode ${result.registration.shortCode} (${result.registration.environment}).`;
+            } catch(error){
+                feedback.textContent = error.message;
+                feedback.classList.add("formFeedbackError");
+            } finally{
+                registerButton.disabled = false;
             }
         });
 
