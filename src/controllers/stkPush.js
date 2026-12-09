@@ -1,12 +1,6 @@
 const axios = require('axios');
 const { getMpesaAccessToken } = require('../middleware/authMpesa');
-const { isVercelDeployment } = require('../db/storageMode');
 const mpesaConfigStore = require('../models/mpesaConfigStore');
-
-function maskPhone(phone) {
-    const digits = String(phone || '').replace(/\D/g, '');
-    return digits.length > 4 ? `${digits.slice(0, 3)}******${digits.slice(-2)}` : '[invalid]';
-}
 
 const formatPhoneNumber = (phone) => {
     let digits = String(phone ?? '').replace(/\D/g, '');
@@ -64,10 +58,6 @@ const initiateStkPush = async ({ phoneNumber, amount, accountReference, transact
     if (parsedCallbackUrl.protocol !== 'https:') {
         throw new Error('M-Pesa callback URL must use HTTPS');
     }
-    if (!isVercelDeployment() && parsedCallbackUrl.hostname.endsWith('.vercel.app')) {
-        console.warn('[M-Pesa STK] This app is running locally but the callback points to a separate Vercel deployment. Ensure both deployments use the same MongoDB database so the callback can update the order.');
-    }
-
     const normalizedPhone = formatPhoneNumber(phoneNumber);
     const numericAmount = Number(amount);
     if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
@@ -85,17 +75,6 @@ const initiateStkPush = async ({ phoneNumber, amount, accountReference, transact
 
     const timestamp = getNairobiTimestamp();
     const password = Buffer.from(`${shortCode}${passkey}${timestamp}`).toString('base64');
-    console.info('[M-Pesa STK] Sending request', {
-        environment: config.environment,
-        endpoint: `${baseUrl}/mpesa/stkpush/v1/processrequest`,
-        callbackUrl,
-        shortCode,
-        tillNumber,
-        phoneNumber: maskPhone(normalizedPhone),
-        amount: Math.round(numericAmount),
-        accountReference: reference,
-        transactionDesc: description
-    });
     const accessToken = await getMpesaAccessToken(config);
     try {
         const response = await axios.post(
@@ -122,22 +101,9 @@ const initiateStkPush = async ({ phoneNumber, amount, accountReference, transact
                 }
             }
         );
-        console.info('[M-Pesa STK] Provider response', {
-            httpStatus: response.status,
-            responseCode: response.data?.ResponseCode,
-            responseDescription: response.data?.ResponseDescription,
-            checkoutRequestId: response.data?.CheckoutRequestID,
-            merchantRequestId: response.data?.MerchantRequestID,
-            customerMessage: response.data?.CustomerMessage
-        });
         return response.data;
     } catch (error) {
         const providerError = error.response?.data;
-        console.error('[M-Pesa STK] Request failed', {
-            httpStatus: error.response?.status || null,
-            errorCode: providerError?.errorCode || providerError?.ResponseCode || null,
-            errorMessage: providerError?.errorMessage || providerError?.ResponseDescription || error.message
-        });
         if (providerError) {
             const message = providerError.errorMessage || providerError.ResponseDescription || 'Unknown Daraja error';
             const code = providerError.errorCode || providerError.ResponseCode;

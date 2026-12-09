@@ -24,6 +24,16 @@
 
         if (!form) return;
 
+        function appendReceiptButton(container, url){
+            const link = document.createElement("a");
+            link.className = "posReceiptButton";
+            link.href = url;
+            link.target = "_blank";
+            link.rel = "noopener noreferrer";
+            link.textContent = "Open receipt";
+            container.append(link);
+        }
+
         function renderCart(){
             rows.replaceChildren();
             if (!cart.size){
@@ -157,12 +167,7 @@
                     feedback.textContent = result.paymentReference
                         ? `M-Pesa payment ${result.paymentReference} matched and redeemed. Total ${currency(result.total)}. `
                         : `Cash sale saved. Total ${currency(result.total)}. `;
-                    const receiptLink = document.createElement("a");
-                    receiptLink.href = result.receiptUrl;
-                    receiptLink.target = "_blank";
-                    receiptLink.rel = "noopener noreferrer";
-                    receiptLink.textContent = "Open receipt";
-                    feedback.append(receiptLink);
+                    appendReceiptButton(feedback, result.receiptUrl);
                     return;
                 }
                 feedback.textContent = `${result.customerMessage || "M-Pesa prompt sent."} Waiting for payment confirmation...`;
@@ -177,7 +182,6 @@
 
         verificationForm.addEventListener("submit", async (event) => {
             event.preventDefault();
-            const receiptWindow = window.open("about:blank", "_blank");
             const verificationButton = document.getElementById("mpesaVerificationSubmit");
             const verificationFeedback = document.getElementById("mpesaVerificationFeedback");
             verificationButton.disabled = true;
@@ -193,18 +197,8 @@
                 if (!response.ok) throw new Error(result.error || "The payment could not be verified.");
                 verificationFeedback.textContent = `Payment ${result.paymentReference} confirmed for ${currency(result.total)} and redeemed.`;
                 verificationForm.reset();
-                if (receiptWindow){
-                    receiptWindow.location = result.receiptUrl;
-                } else {
-                    const receiptLink = document.createElement("a");
-                    receiptLink.href = result.receiptUrl;
-                    receiptLink.target = "_blank";
-                    receiptLink.rel = "noopener noreferrer";
-                    receiptLink.textContent = "Open receipt";
-                    verificationFeedback.append(" ", receiptLink);
-                }
+                appendReceiptButton(verificationFeedback, result.receiptUrl);
             } catch(error){
-                if (receiptWindow) receiptWindow.close();
                 verificationFeedback.textContent = error.message;
                 verificationFeedback.classList.add("formFeedbackError");
             } finally{
@@ -220,12 +214,7 @@
                 if (!response.ok) throw new Error(result.error || "Could not check the sale payment.");
                 if (result.paymentStatus === "paid"){
                     feedback.textContent = "M-Pesa payment confirmed. ";
-                    const receiptLink = document.createElement("a");
-                    receiptLink.href = result.receiptUrl;
-                    receiptLink.target = "_blank";
-                    receiptLink.rel = "noopener noreferrer";
-                    receiptLink.textContent = "Open receipt";
-                    feedback.append(receiptLink);
+                    appendReceiptButton(feedback, result.receiptUrl);
                     return;
                 }
                 if (["failed", "cancelled", "review_required"].includes(result.paymentStatus)){

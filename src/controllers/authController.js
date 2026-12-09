@@ -7,6 +7,7 @@ const {
     validateStaffPermissions
 } = require("../services/staffPermissions");
 const { getDb } = require("../db/db");
+const { recordStaffSignIn, recordStaffSignOut } = require("../middleware/activityLogger");
 
 const bcryptRounds = 12;
 let usersCollectionPromise;
@@ -42,6 +43,14 @@ async function getUsersCollection(){
             const db = await getDb();
             const collection = db.collection("users");
             await collection.createIndex({ email: 1 }, { unique: true });
+            await collection.createIndex(
+                { role: 1, isSuperAdmin: 1 },
+                {
+                    unique: true,
+                    partialFilterExpression: { isSuperAdmin: true },
+                    name: "one_owner_super_admin"
+                }
+            );
             await provisionDatabaseAdmin(collection);
             return collection;
         })().catch((error) => {
@@ -98,6 +107,8 @@ async function readUsers(){
         id: String(user._id),
         email: normalizeEmail(user.email),
         role: normalizeRole(user.role),
+        isSuperAdmin: user.isSuperAdmin === true
+            || normalizeEmail(user.email) === normalizeEmail(process.env.ADMIN_EMAIL),
         passwordHash: user.passwordHash,
         createdAt: new Date(user.createdAt || Date.now()).toISOString(),
         permissions: user.role === "staff" ? parseStaffPermissions(user.permissions) : []
@@ -122,7 +133,8 @@ async function createDatabaseUser(user){
             role: user.role,
             passwordHash: user.passwordHash,
             createdAt: new Date(user.createdAt),
-            permissions: user.role === "staff" ? user.permissions : []
+            permissions: user.role === "staff" ? user.permissions : [],
+            ...(user.isSuperAdmin ? { isSuperAdmin: true } : {})
         });
         return { user };
     } catch(error){
@@ -170,6 +182,7 @@ async function login(req, res, role){
     }
 
     issueAuthCookie(res, user);
+    await recordStaffSignIn(user);
     return res.redirect(getPostAuthPath(user.role, req.body.next));
 }
 
@@ -189,6 +202,120 @@ async function listStaffUsers(){
     return (await readUsers())
         .filter((user) => user.role === "staff")
         .map(({ id, email, createdAt, permissions }) => ({ id, email, createdAt, permissions }));
+}
+
+async function listAdminUsers(){
+    return (await readUsers())
+        .filter((user) => user.role === "admin")
+        .map(({ id, email, createdAt, isSuperAdmin }) => ({ id, email, createdAt, isSuperAdmin }));
+}
+
+async function getOwnerAdminProfile(){
+    const collection = await getUsersCollection();
+    const owner = await collection.findOne({ role: "admin", isSuperAdmin: true });
+    if (!owner) return null;
+    return {
+        id: String(owner._id),
+        email: normalizeEmail(owner.email),
+        createdAt: new Date(owner.createdAt || Date.now()).toISOString()
+    };
+}
+
+async function updateOwnerAdminProfile(req, res, next){
+    try{
+        const submittedEmail = normalizeEmail(req.body?.email);
+        const currentPassword = String(req.body?.currentPassword || "");
+        const newPassword = String(req.body?.password || "");
+        const confirmPassword = String(req.body?.confirmPassword || "");
+        if (!isValidEmail(submittedEmail)){
+            return res.status(400).json({ error: "Enter a valid email address." });
+        }
+        if (!currentPassword){
+            return res.status(400).json({ error: "Enter your current password to confirm this change." });
+        }
+        if (newPassword && (Buffer.byteLength(newPassword, "utf8") < 8 || Buffer.byteLength(newPassword, "utf8") > 72)){
+            return res.status(400).json({ error: "The new password must be 8–72 bytes." });
+        }
+        if (newPassword !== confirmPassword){
+            return res.status(400).json({ error: "The new passwords do not match." });
+        }
+
+        const collection = await getUsersCollection();
+        const currentUser = await collection.findOne({ _id: String(req.authUser.id), role: "admin" });
+        if (!currentUser || !await bcrypt.compare(currentPassword, currentUser.passwordHash)){
+            return res.status(401).json({ error: "Your current password is incorrect." });
+        }
+
+        const bootstrapEmail = normalizeEmail(process.env.ADMIN_EMAIL);
+        const isBootstrapAdmin = normalizeEmail(currentUser.email) === bootstrapEmail;
+        const isExistingOwner = currentUser.isSuperAdmin === true && !isBootstrapAdmin;
+        if (!isBootstrapAdmin && !isExistingOwner){
+            return res.status(403).json({ error: "Only the bootstrap administrator or owner administrator can update this login." });
+        }
+
+        const ownerAdmin = await collection.findOne({ role: "admin", isSuperAdmin: true });
+        if (!ownerAdmin && !isBootstrapAdmin){
+            return res.status(403).json({ error: "The owner administrator account has not been set up." });
+        }
+        if (ownerAdmin && !isBootstrapAdmin && String(ownerAdmin._id) !== String(currentUser._id)){
+            return res.status(403).json({ error: "Only the owner administrator can update this login." });
+        }
+        if (!ownerAdmin && !newPassword){
+            return res.status(400).json({ error: "Set a password when creating the owner administrator login." });
+        }
+        if (submittedEmail === bootstrapEmail && (!ownerAdmin || String(ownerAdmin._id) !== String(currentUser._id))){
+            return res.status(409).json({ error: "Choose a different email to keep the .env fallback login unchanged." });
+        }
+
+        const conflictingUser = await collection.findOne({ email: submittedEmail });
+        if (conflictingUser && (!ownerAdmin || String(conflictingUser._id) !== String(ownerAdmin._id))){
+            return res.status(409).json({ error: "That email is already used by another account." });
+        }
+
+        const passwordHash = newPassword
+            ? await bcrypt.hash(newPassword, bcryptRounds)
+            : ownerAdmin.passwordHash;
+        const updatedAt = new Date();
+        let ownerId;
+        if (ownerAdmin){
+            ownerId = String(ownerAdmin._id);
+            await collection.updateOne(
+                { _id: ownerAdmin._id, role: "admin", isSuperAdmin: true },
+                { $set: { email: submittedEmail, passwordHash, updatedAt } }
+            );
+        } else {
+            ownerId = crypto.randomUUID();
+            await collection.insertOne({
+                _id: ownerId,
+                email: submittedEmail,
+                role: "admin",
+                isSuperAdmin: true,
+                passwordHash,
+                createdAt: updatedAt,
+                permissions: []
+            });
+        }
+
+        const sessionUpdated = ownerId === String(currentUser._id);
+        if (sessionUpdated){
+            issueAuthCookie(res, { id: ownerId, email: submittedEmail, role: "admin", isSuperAdmin: true });
+        }
+        return res.json({
+            success: true,
+            sessionUpdated,
+            ownerAdmin: {
+                id: ownerId,
+                email: submittedEmail,
+                createdAt: new Date(ownerAdmin?.createdAt || updatedAt).toISOString(),
+                isSuperAdmin: true
+            }
+        });
+    } catch(error){
+        if (error.code === 11000){
+            return res.status(409).json({ error: "That email or administrator role is already in use." });
+        }
+        return next(error);
+    }
 }
 
 async function createStaffAccount(req, res, next){
@@ -329,11 +456,13 @@ function signupClient(req, res, next){
     return signup(req, res, "client").catch(next);
 }
 
-function logout(req, res){
+async function logout(req, res){
+    const user = verifyRequestUser(req);
     const requestedRole = String(req.body.role || "").trim();
     const role = requestedRole === "admin" || requestedRole === "client" || requestedRole === "staff"
         ? requestedRole
-        : verifyRequestUser(req)?.role;
+        : user?.role;
+    await recordStaffSignOut(user);
     const legacyUser = role ? verifyLegacyRequestUser(req, role) : null;
     clearAuthCookie(res, role, Boolean(legacyUser));
     return res.redirect(role === "client" ? "/pre/client/login" : "/pre/admin/login");
@@ -343,6 +472,7 @@ module.exports = {
     initializeUserStore,
     createStaffAccount,
     deleteStaffAccount,
+    getOwnerAdminProfile,
     loginAdmin,
     loginClient,
     logout,
@@ -350,9 +480,11 @@ module.exports = {
     showAdminSignup,
     showClientLogin,
     showClientSignup,
+    listAdminUsers,
     listStaffUsers,
     getStaffPermissions,
     signupAdmin,
     signupClient,
+    updateOwnerAdminProfile,
     updateStaffPermissions
 };

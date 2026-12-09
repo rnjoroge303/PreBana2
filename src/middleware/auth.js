@@ -41,7 +41,12 @@ function verifyToken(token, expectedRole) {
         if (!payload.sub || !allowedRoles.includes(payload.role) || (expectedRoles && !expectedRoles.includes(payload.role))) {
             return null;
         }
-        return { id: payload.sub, email: payload.email, role: payload.role };
+        return {
+            id: payload.sub,
+            email: payload.email,
+            role: payload.role,
+            ...(payload.isSuperAdmin === true ? { isSuperAdmin: true } : {})
+        };
     } catch {
         return null;
     }
@@ -71,7 +76,13 @@ function verifyLegacyRequestUser(req, expectedRole) {
 }
 
 function issueAuthCookie(res, user) {
-    const token = jwt.sign({ email: user.email, role: user.role }, jwtSecret, {
+    const token = jwt.sign({
+        email: user.email,
+        role: user.role,
+        ...(user.isSuperAdmin || String(user.email || "").trim().toLowerCase() === String(process.env.ADMIN_EMAIL || "").trim().toLowerCase()
+            ? { isSuperAdmin: true }
+            : {})
+    }, jwtSecret, {
         subject: user.id,
         issuer: "prebana-store",
         expiresIn: "8h"
@@ -125,7 +136,22 @@ function isMpesaSettingsOwner(user) {
     const ownerEmail = String(process.env.MPESA_SETTINGS_OWNER_EMAIL || process.env.ADMIN_EMAIL || "")
         .trim()
         .toLowerCase();
-    return Boolean(ownerEmail) && String(user?.email || "").trim().toLowerCase() === ownerEmail;
+    return isSuperAdmin(user) || (Boolean(ownerEmail) && String(user?.email || "").trim().toLowerCase() === ownerEmail);
+}
+
+function isSuperAdmin(user) {
+    const bootstrapEmail = String(process.env.ADMIN_EMAIL || "").trim().toLowerCase();
+    return user?.role === "admin" && (
+        user.isSuperAdmin === true
+        || (Boolean(bootstrapEmail) && String(user.email || "").trim().toLowerCase() === bootstrapEmail)
+    );
+}
+
+function requireSuperAdmin(req, res, next) {
+    if (!isSuperAdmin(req.authUser)) {
+        return res.status(403).json({ error: "Only a super administrator can manage the owner login." });
+    }
+    return next();
 }
 
 function requireMpesaSettingsOwner(req, res, next) {
@@ -165,8 +191,10 @@ module.exports = {
     clearAuthCookie,
     issueAuthCookie,
     isMpesaSettingsOwner,
+    isSuperAdmin,
     requirePermission,
     requireMpesaSettingsOwner,
+    requireSuperAdmin,
     requireRole,
     verifyRequestUser,
     verifyLegacyRequestUser

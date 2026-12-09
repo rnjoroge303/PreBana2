@@ -8,8 +8,10 @@ const posController = require('../controllers/posController');
 const orderStore = require('../models/orderStore');
 const authController = require('../controllers/authController');
 const shippingController = require('../controllers/shippingController');
+const activityLogController = require('../controllers/activityLogController');
+const activityLogger = require('../middleware/activityLogger');
 const mpesaConfigController = require('../controllers/mpesaConfigController');
-const { requireMpesaSettingsOwner, requirePermission, requireRole } = require('../middleware/auth');
+const { requireMpesaSettingsOwner, requirePermission, requireRole, requireSuperAdmin } = require('../middleware/auth');
 const { adminRouter: adminSubRoutes, staffRouter: staffSubRoutes } = require('./subRoutes');
 const router = express.Router()
 
@@ -116,6 +118,7 @@ router.post('/orders/:id/mpesa-confirmation', requireRole('client'), async (req,
 });
 router.get('/store', productController.showStore);
 router.get('/admin', requireRole('admin'), adminController.showDashboard);
+router.use('/staff', requireRole('staff'), activityLogger.captureStaffActivity);
 router.get('/staff', requireRole('staff'), adminController.showDashboard);
 
 function registerPosRoutes(routePrefix, role) {
@@ -214,8 +217,10 @@ router.get('/admin/staff', requireRole('admin'), async (req, res, next) => {
 router.post('/admin/staff', requireRole('admin'), authController.createStaffAccount);
 router.put('/admin/staff/:id/permissions', requireRole('admin'), authController.updateStaffPermissions);
 router.delete('/admin/staff/:id', requireRole('admin'), authController.deleteStaffAccount);
+router.put('/admin/owner-account', requireRole('admin'), requireSuperAdmin, authController.updateOwnerAdminProfile);
 router.get('/admin/shipping', requireRole('admin'), shippingController.listShippingRates);
 router.put('/admin/shipping', requireRole('admin'), shippingController.updateShippingRates);
+router.get('/admin/activity-logs', requireRole('admin'), activityLogController.listActivity);
 router.get('/admin/mpesa-settings', requireRole('admin'), requireMpesaSettingsOwner, mpesaConfigController.getSettings);
 router.put('/admin/mpesa-settings', requireRole('admin'), requireMpesaSettingsOwner, mpesaConfigController.updateSettings);
 router.get('/admin/orders/payment-status', requireRole('admin'), async (req, res, next) => {

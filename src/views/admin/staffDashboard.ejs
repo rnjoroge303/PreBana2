@@ -31,6 +31,7 @@
                     <a class="adminNavLink" href="#customers" data-staff-panel="customers"><span>Customers</span><span class="newOrderBadge" id="staffNewOrderBadge" hidden>0</span></a>
                 <% } %>
             </nav>
+            <p class="orderAlertStatus" id="staffOrderAlertStatus" role="status" aria-live="polite" hidden></p>
             <div class="sidebarBottom">
                 <a class="storeLink" href="/pre/store" target="_blank" rel="noreferrer">View storefront <span aria-hidden="true">↗</span></a>
                 <form class="adminLogoutForm" action="/pre/logout" method="post"><input type="hidden" name="role" value="staff"><button class="storeLink" type="submit">Sign out <span aria-hidden="true">↗</span></button></form>
@@ -160,6 +161,7 @@
             if (active === "customers") markStaffOrdersSeen();
         }
         const newOrderBadge = document.getElementById("staffNewOrderBadge");
+        const orderAlertStatus = document.getElementById("staffOrderAlertStatus");
         async function refreshStaffNewOrderCount(){
             if (!newOrderBadge || document.hidden) return;
             try{
@@ -168,8 +170,10 @@
                 const result = await response.json();
                 newOrderBadge.textContent = String(result.count);
                 newOrderBadge.hidden = !result.count;
-            } catch(error){
-                console.warn(error.message);
+                orderAlertStatus.hidden = true;
+            } catch{
+                orderAlertStatus.textContent = "Order alerts are temporarily unavailable.";
+                orderAlertStatus.hidden = false;
             }
         }
         async function markStaffOrdersSeen(){
@@ -177,8 +181,9 @@
                 const response = await fetch("/pre/staff/orders/mark-seen", { method: "POST" });
                 if (!response.ok) throw new Error("Could not mark orders as seen.");
                 await refreshStaffNewOrderCount();
-            } catch(error){
-                console.warn(error.message);
+            } catch{
+                orderAlertStatus.textContent = "Could not update order alerts. Please try again.";
+                orderAlertStatus.hidden = false;
             }
         }
         document.getElementById("staffTodayLabel").textContent = new Intl.DateTimeFormat("en-KE", {

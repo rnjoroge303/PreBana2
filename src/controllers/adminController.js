@@ -3,7 +3,7 @@ const productController = require("./productController");
 const authController = require("./authController");
 const shippingStore = require("../models/shippingStore");
 const { STAFF_PERMISSION_OPTIONS } = require("../services/staffPermissions");
-const { isMpesaSettingsOwner } = require("../middleware/auth");
+const { isMpesaSettingsOwner, isSuperAdmin } = require("../middleware/auth");
 
 async function showDashboard(req, res, next) {
     try {
@@ -31,7 +31,11 @@ async function showDashboard(req, res, next) {
             checkoutController.readOrders(),
             shippingStore.readRates()
         ]);
-        const staff = await authController.listStaffUsers();
+        const [staff, admins, ownerAdmin] = await Promise.all([
+            authController.listStaffUsers(),
+            authController.listAdminUsers(),
+            authController.getOwnerAdminProfile()
+        ]);
         const now = new Date();
         const currentPeriodStart = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
         const previousPeriodStart = new Date(now.getTime() - 60 * 24 * 60 * 60 * 1000);
@@ -122,9 +126,12 @@ async function showDashboard(req, res, next) {
             ),
             authUser: req.authUser,
             canManageMpesaSettings: isMpesaSettingsOwner(req.authUser),
+            canManageOwnerProfile: isSuperAdmin(req.authUser),
+            ownerAdmin,
             workspaceBase: "/pre/admin",
             reports,
             staff,
+            admins,
             staffPermissionOptions: STAFF_PERMISSION_OPTIONS,
             counties: shippingStore.COUNTIES,
             shippingRates,

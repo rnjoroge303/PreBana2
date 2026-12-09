@@ -32,9 +32,6 @@ function getPayerName(metadata) {
 async function handleMpesaCallback(req, res) {
     const callback = req.body?.Body?.stkCallback;
     if (!callback) {
-        console.warn('[M-Pesa callback] Missing stkCallback payload', {
-            topLevelKeys: req.body && typeof req.body === 'object' ? Object.keys(req.body) : []
-        });
         return acknowledge(res);
     }
 
@@ -46,7 +43,6 @@ async function handleMpesaCallback(req, res) {
             ? Number(rawResultCode)
             : Number.NaN;
     if (!checkoutRequestId || !Number.isInteger(resultCode)) {
-        console.warn('[M-Pesa callback] Missing checkout request ID or valid result code');
         return acknowledge(res);
     }
 
@@ -75,10 +71,6 @@ async function handleMpesaCallback(req, res) {
             phone: metadata.PhoneNumber
         });
         if (!order) {
-            console.error('[M-Pesa callback] No order matches checkout request; check whether this app instance stored the STK request', {
-                checkoutRequestId,
-                merchantRequestId: callback.MerchantRequestID || null
-            });
             return acknowledge(res);
         }
         if (resultCode === 0 && receipt && order.mpesa?.receipt === receipt){
@@ -86,8 +78,7 @@ async function handleMpesaCallback(req, res) {
             await paymentStore.redeemPayment(receipt, payerPhone, metadata.Amount, order.id);
         }
         return acknowledge(res);
-    } catch (error) {
-        console.error('[M-Pesa callback] Payment update failed:', error.message);
+    } catch {
         return res.status(500).json({ ResultCode: 1, ResultDesc: 'Payment could not be recorded.' });
     }
 }
@@ -97,7 +88,6 @@ async function handleMpesaC2BConfirmation(req, res){
     const submittedToken = Buffer.from(String(req.query?.token || ''));
     if (!configuredToken.length || configuredToken.length !== submittedToken.length
         || !crypto.timingSafeEqual(configuredToken, submittedToken)){
-        console.warn('[M-Pesa C2B callback] Rejected request without a valid callback token');
         return res.status(configuredToken.length ? 403 : 503).json({
             ResultCode: 1,
             ResultDesc: configuredToken.length ? 'Unauthorized callback.' : 'C2B callback token is not configured.'
@@ -108,7 +98,6 @@ async function handleMpesaC2BConfirmation(req, res){
     const amount = Number(transaction?.TransAmount);
     const phone = transaction?.MSISDN;
     if (!receipt || !phone || !Number.isFinite(amount) || amount <= 0){
-        console.warn('[M-Pesa C2B callback] Missing transaction code, payer phone, or valid amount');
         return acknowledge(res);
     }
     try{
@@ -123,8 +112,7 @@ async function handleMpesaC2BConfirmation(req, res){
             paidAt: new Date().toISOString()
         });
         return acknowledge(res);
-    } catch(error){
-        console.error('[M-Pesa C2B callback] Payment could not be recorded:', error.message);
+    } catch{
         return res.status(500).json({ ResultCode: 1, ResultDesc: 'Payment could not be recorded.' });
     }
 }

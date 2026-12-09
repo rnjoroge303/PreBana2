@@ -55,6 +55,24 @@
         </div>
     </section>
 </div>
+<section class="adminCard tableCard adminAccountsCard">
+    <div class="tableToolbar"><div><h3>Administrator accounts</h3><p><%= admins.length %> accounts</p></div></div>
+    <div class="tableScroll">
+        <table class="dataTable">
+            <thead><tr><th>Email</th><th>Account type</th><th>Created</th></tr></thead>
+            <tbody>
+                <% admins.forEach((admin) => { %>
+                    <tr>
+                        <td><%= admin.email %></td>
+                        <td><%= admin.isSuperAdmin ? "Owner administrator" : "Administrator" %></td>
+                        <td><%= new Date(admin.createdAt).toLocaleDateString("en-KE") %></td>
+                    </tr>
+                <% }); %>
+                <% if (!admins.length) { %><tr><td colspan="3">No administrator accounts found.</td></tr><% } %>
+            </tbody>
+        </table>
+    </div>
+</section>
 <script>
     (() => {
         const form = document.getElementById("staffAccountForm");

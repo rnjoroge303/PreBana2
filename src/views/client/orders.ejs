@@ -258,7 +258,7 @@
             if (document.hidden || ordersList.contains(document.activeElement)) return;
             try {
                 const response = await fetch("/pre/orders/data", { cache: "no-store" });
-                if (!response.ok) return;
+                if (!response.ok) throw new Error("Could not refresh payment statuses.");
                 const result = await response.json();
                 const nextOrders = Array.isArray(result.orders) ? result.orders : [];
                 const currentStatuses = new Map(orders.map((order) => [order.id, order.paymentStatus]));
@@ -267,8 +267,8 @@
                 if (hasChanged) {
                     renderOrders(nextOrders);
                 }
-            } catch (error) {
-                console.warn("Could not refresh order payment statuses:", error);
+            } catch {
+                ordersFeedback.textContent = "Payment statuses could not be refreshed. Please reload the page.";
             }
         }
 

@@ -104,12 +104,14 @@
 </div>
 <p class="storageNote">Safaricom callbacks confirm successful STK payments automatically. Manually submitted codes,
 	amount mismatches, and unavailable stock require admin review. Deleting an order returns stock only if it was already deducted.</p>
+<p class="formFeedback" id="paymentStatusRefreshFeedback" role="status" aria-live="polite" hidden></p>
 <script>
 	const receiptButtons = document.querySelectorAll(".print-receipt");
 	const shippingLabelButtons = document.querySelectorAll(".print-label");
 	const paymentButtons = document.querySelectorAll(".confirm-payment");
 	const deleteOrderButtons = document.querySelectorAll(".delete-order");
 	const customerCount = document.getElementById("customerCount");
+	const paymentStatusRefreshFeedback = document.getElementById("paymentStatusRefreshFeedback");
 	const paymentLabels = {
 		paid: "Paid",
 		pending: "STK pending",
@@ -123,8 +125,9 @@
 		if (document.hidden) return;
 		try {
 			const response = await fetch("/pre/admin/orders/payment-status", { cache: "no-store" });
-			if (!response.ok) return;
+			if (!response.ok) throw new Error("Could not refresh payment statuses.");
 			const result = await response.json();
+			paymentStatusRefreshFeedback.hidden = true;
 			(result.orders || []).forEach((order) => {
 				const row = document.querySelector(`#customerTableBody tr[data-order-id="${CSS.escape(order.id)}"]`);
 				if (!row) return;
@@ -143,8 +146,9 @@
 					confirmButton.textContent = "Paid";
 				}
 			});
-		} catch (error) {
-			console.warn("Could not refresh payment statuses:", error);
+		} catch {
+			paymentStatusRefreshFeedback.textContent = "Payment statuses could not be refreshed. Please reload this page.";
+			paymentStatusRefreshFeedback.hidden = false;
 		}
 	}
 

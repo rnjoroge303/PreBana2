@@ -37,7 +37,7 @@ test("admin M-Pesa settings UI supports Till and Paybill without rendering saved
     assert.doesNotMatch(html, /name="consumerSecret"[^>]*value=/);
 });
 
-test("admin orders allow deleting failed orders and show physical-sale receipt actions", async () => {
+test("admin orders allow individual and bulk deletion of paid and unpaid orders", async () => {
     const html = await ejs.renderFile(path.join(viewsDirectory, "admin", "includes", "orders.ejs"), {
         allOrders: [
             {
@@ -55,14 +55,56 @@ test("admin orders allow deleting failed orders and show physical-sale receipt a
                 createdAt: "2026-12-09T10:01:00.000Z",
                 customer: { name: "Walk-in customer", phone: "0712345678" },
                 total: 300
+            },
+            {
+                id: "CANCELLED-ORDER",
+                paymentStatus: "cancelled",
+                salesChannel: "online",
+                createdAt: "2026-12-09T10:02:00.000Z",
+                customer: { name: "Another customer", phone: "0712345678" },
+                total: 350
+            },
+            {
+                id: "PAID-ORDER",
+                paymentStatus: "paid",
+                salesChannel: "online",
+                createdAt: "2026-12-09T10:03:00.000Z",
+                customer: { name: "Paid customer", phone: "0712345678" },
+                total: 450
             }
         ]
     });
 
-    assert.match(html, /Delete failed order/);
+    assert.equal((html.match(/class="rowAction rowActionDanger delete-order-action"/g) || []).length, 4);
+    assert.equal((html.match(/class="order-select" type="checkbox"/g) || []).length, 4);
+    assert.match(html, /data-order-id="PAID-ORDER" data-payment-status="paid">Delete order/);
     assert.match(html, /class="rowAction order-receipt" data-order-id="PHYSICAL-PENDING" data-channel="physical" disabled/);
+    assert.match(html, /id="selectAllOrders"/);
+    assert.match(html, /id="bulkDeleteOrders"/);
+    assert.match(html, /Delete \$\{selected\.length\} selected order\(s\), including any paid orders/);
+    assert.match(html, /No refund will be issued/);
     assert.match(html, /Available after payment is confirmed/);
     assert.match(html, /data-order-row/);
+});
+
+test("POS presents receipt links as visible receipt buttons", async () => {
+    const script = await fs.readFile(path.join(viewsDirectory, "admin", "includes", "pos-script.ejs"), "utf8");
+    const styles = await fs.readFile(path.join(__dirname, "..", "public", "styles", "css", "admin.css"), "utf8");
+
+    assert.match(script, /function appendReceiptButton\(container, url\)/);
+    assert.equal((script.match(/appendReceiptButton\(/g) || []).length, 4);
+    assert.doesNotMatch(script, /window\.open\("about:blank", "_blank"\)/);
+    assert.doesNotMatch(script, /searchParams\.set\("print", "1"\)/);
+    assert.match(styles, /\.posReceiptButton\s*\{[^}]*min-height:\s*38px;[^}]*background:\s*#347b57;[^}]*color:\s*#fff;/s);
+});
+
+test("admin staff activity panel displays a safe one-year audit trail", async () => {
+    const html = await ejs.renderFile(path.join(viewsDirectory, "admin", "includes", "activityLogs.ejs"));
+
+    assert.match(html, /Staff activity/);
+    assert.match(html, /Records are kept for one year/);
+    assert.match(html, /passwords, phone numbers, and payment codes are not stored/);
+    assert.match(html, /\/pre\/admin\/activity-logs/);
 });
 
 test("storefront offers public browsing and shows account actions based on sign-in state", async () => {

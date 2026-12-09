@@ -14,10 +14,15 @@
             <input id="orderSearch" type="search" placeholder="Search order, customer, channel, or status">
         </label>
     </div>
+    <div class="orderBulkToolbar">
+        <label><input id="selectAllOrders" type="checkbox"> Select all orders</label>
+        <button type="button" class="rowAction rowActionDanger" id="bulkDeleteOrders" disabled>Delete selected orders</button>
+        <p id="orderBulkFeedback" role="status" aria-live="polite"></p>
+    </div>
     <div class="tableScroll">
         <table class="dataTable">
             <thead>
-                <tr><th>Order</th><th>Customer</th><th>Channel</th><th>Payment</th><th>Seller</th><th>Status</th><th>Total</th><th>Receipt</th><th>Actions</th></tr>
+                <tr><th>Select</th><th>Order</th><th>Customer</th><th>Channel</th><th>Payment</th><th>Seller</th><th>Status</th><th>Total</th><th>Receipt</th><th>Actions</th></tr>
             </thead>
             <tbody id="ordersTableBody">
                 <% allOrders.forEach((order) => {
@@ -27,6 +32,9 @@
                     const paymentClass = order.paymentStatus === "paid" ? "statusPaid" : "statusPending";
                 %>
                 <tr data-order-row>
+                    <td>
+                        <input class="order-select" type="checkbox" value="<%= order.id %>" aria-label="Select order <%= order.id %>">
+                    </td>
                     <td><strong><%= order.id %></strong><small class="orderCreatedAt"><%= new Date(order.createdAt).toLocaleString("en-KE") %></small></td>
                     <td><%= order.customer?.name || "Walk-in customer" %><small><%= order.customer?.phone || "—" %></small><small><%= order.shippingCounty || order.customer?.county || "—" %></small></td>
                     <td><span class="statusPill"><%= channel %></span></td>
@@ -42,16 +50,12 @@
                         <% } %>
                     </td>
                     <td>
-                        <% if (order.paymentStatus === "failed") { %>
-                            <button type="button" class="rowAction rowActionDanger delete-failed-order" data-order-id="<%= order.id %>">Delete failed order</button>
-                        <% } else { %>
-                            <span>—</span>
-                        <% } %>
+                        <button type="button" class="rowAction rowActionDanger delete-order-action" data-order-id="<%= order.id %>" data-payment-status="<%= order.paymentStatus || "pending" %>">Delete order</button>
                     </td>
                 </tr>
                 <% }); %>
                 <% if (!allOrders.length) { %>
-                    <tr><td colspan="9">No orders or physical sales have been recorded.</td></tr>
+                    <tr class="emptyOrdersRow"><td colspan="10">No orders or physical sales have been recorded.</td></tr>
                 <% } %>
             </tbody>
         </table>
@@ -60,13 +64,24 @@
 <script>
     (() => {
         const search = document.getElementById("orderSearch");
-        const rows = document.querySelectorAll("#ordersTableBody tr");
+        const orderBody = document.getElementById("ordersTableBody");
+        const orderCount = document.getElementById("adminOrderCount");
+        const bulkDeleteButton = document.getElementById("bulkDeleteOrders");
+        const selectAll = document.getElementById("selectAllOrders");
+        const bulkFeedback = document.getElementById("orderBulkFeedback");
+        let bulkDeleting = false;
+        const deletingOrderIds = new Set();
         if (search){
             search.addEventListener("input", () => {
                 const query = search.value.trim().toLowerCase();
-                rows.forEach((row) => {
+                orderBody.querySelectorAll("[data-order-row]").forEach((row) => {
                     row.hidden = !row.textContent.toLowerCase().includes(query);
+                    if (row.hidden) {
+                        const checkbox = row.querySelector(".order-select");
+                        if (checkbox) checkbox.checked = false;
+                    }
                 });
+                updateBulkControls();
             });
         }
         document.querySelectorAll(".order-receipt").forEach((button) => {
@@ -79,31 +94,96 @@
                 window.open(base, "_blank", "noopener,noreferrer");
             });
         });
-        const orderCount = document.getElementById("adminOrderCount");
-        document.querySelectorAll(".delete-failed-order").forEach((button) => {
+        function updateOrderCount(){
+            const remainingRows = orderBody.querySelectorAll("[data-order-row]");
+            orderCount.textContent = `${remainingRows.length} records`;
+            if (!remainingRows.length && !orderBody.querySelector(".emptyOrdersRow")) {
+                const emptyRow = document.createElement("tr");
+                emptyRow.className = "emptyOrdersRow";
+                emptyRow.innerHTML = "<td colspan=\"10\">No orders or physical sales have been recorded.</td>";
+                orderBody.append(emptyRow);
+            }
+        }
+
+        function updateBulkControls(){
+            const checkboxes = [...orderBody.querySelectorAll(".order-select")];
+            const selectedCount = checkboxes.filter((checkbox) => checkbox.checked && !checkbox.disabled).length;
+            const visibleCheckboxes = checkboxes.filter((checkbox) => !checkbox.disabled && !checkbox.closest("tr").hidden);
+            const visibleSelected = visibleCheckboxes.filter((checkbox) => checkbox.checked).length;
+            bulkDeleteButton.disabled = bulkDeleting || selectedCount === 0;
+            selectAll.disabled = bulkDeleting || visibleCheckboxes.length === 0;
+            selectAll.checked = visibleCheckboxes.length > 0 && visibleSelected === visibleCheckboxes.length;
+            selectAll.indeterminate = visibleSelected > 0 && visibleSelected < visibleCheckboxes.length;
+            bulkDeleteButton.textContent = selectedCount ? `Delete selected orders (${selectedCount})` : "Delete selected orders";
+            orderBody.querySelectorAll(".order-select, .delete-order-action").forEach((control) => {
+                const row = control.closest("tr");
+                const orderId = control.value || row.querySelector(".order-select")?.value;
+                control.disabled = bulkDeleting || deletingOrderIds.has(orderId);
+            });
+        }
+
+        orderBody.addEventListener("change", (event) => {
+            if (event.target.matches(".order-select")) updateBulkControls();
+        });
+        selectAll.addEventListener("change", () => {
+            orderBody.querySelectorAll(".order-select").forEach((checkbox) => {
+                if (!checkbox.closest("tr").hidden) checkbox.checked = selectAll.checked;
+            });
+            updateBulkControls();
+        });
+
+        document.querySelectorAll(".delete-order-action").forEach((button) => {
             button.addEventListener("click", async () => {
                 const orderId = button.dataset.orderId;
-                if (!orderId || !window.confirm(`Delete failed order ${orderId}? Any stock deducted for it will be returned.`)) return;
-                button.disabled = true;
+                if (!orderId || !window.confirm(`Delete order ${orderId} (${button.dataset.paymentStatus})? This removes its order history and receipt. No refund will be issued. Any deducted stock will be restored.`)) return;
+                const row = button.closest("tr");
+                deletingOrderIds.add(orderId);
                 button.textContent = "Deleting...";
+                updateBulkControls();
                 try {
                     const response = await fetch(`/pre/admin/orders/${encodeURIComponent(orderId)}`, { method: "DELETE" });
                     const result = await response.json();
-                    if (!response.ok) throw new Error(result.error || "Failed order could not be deleted.");
-                    button.closest("tr").remove();
-                    const remainingRows = document.querySelectorAll("#ordersTableBody tr[data-order-row]");
-                    orderCount.textContent = `${remainingRows.length} records`;
-                    if (!remainingRows.length) {
-                        const emptyRow = document.createElement("tr");
-                        emptyRow.innerHTML = "<td colspan=\"9\">No orders or physical sales have been recorded.</td>";
-                        document.getElementById("ordersTableBody").append(emptyRow);
-                    }
+                    if (!response.ok) throw new Error(result.error || "Order could not be deleted.");
+                    deletingOrderIds.delete(orderId);
+                    row.remove();
+                    updateOrderCount();
+                    updateBulkControls();
                 } catch (error) {
                     window.alert(error.message);
-                    button.disabled = false;
-                    button.textContent = "Delete failed order";
+                    deletingOrderIds.delete(orderId);
+                    button.textContent = "Delete order";
+                    updateBulkControls();
                 }
             });
         });
+
+        bulkDeleteButton.addEventListener("click", async () => {
+            const selected = [...orderBody.querySelectorAll(".order-select:checked")];
+            if (!selected.length || !window.confirm(`Delete ${selected.length} selected order(s), including any paid orders? Order history and receipts will be removed; no refunds will be issued. Any deducted stock will be restored.`)) return;
+            bulkDeleting = true;
+            updateBulkControls();
+            bulkFeedback.textContent = `Deleting ${selected.length} order(s)...`;
+            const failures = [];
+            let deletedCount = 0;
+            for (const checkbox of selected) {
+                const orderId = checkbox.value;
+                try {
+                    const response = await fetch(`/pre/admin/orders/${encodeURIComponent(orderId)}`, { method: "DELETE" });
+                    const result = await response.json();
+                    if (!response.ok) throw new Error(result.error || "Order could not be deleted.");
+                    checkbox.closest("tr").remove();
+                    deletedCount += 1;
+                    updateOrderCount();
+                } catch (error) {
+                    failures.push(`${orderId}: ${error.message}`);
+                }
+            }
+            bulkFeedback.textContent = failures.length
+                ? `Deleted ${deletedCount} order(s). Could not delete: ${failures.join("; ")}`
+                : `Deleted ${deletedCount} order(s).`;
+            bulkDeleting = false;
+            updateBulkControls();
+        });
+        updateBulkControls();
     })();
 </script>

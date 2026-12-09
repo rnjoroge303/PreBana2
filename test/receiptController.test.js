@@ -35,6 +35,8 @@ test("admin receipt page offers thermal printing and an admin PDF download", asy
     assert.match(html, /PENDING/);
     assert.match(html, /Order total: KSh 10/);
 
+    assert.doesNotMatch(html, /window\.addEventListener\("load", \(\) => window\.print\(\)/);
+
     const pdf = await buildThermalReceiptPdf(order, { receiptTitle: "PARCEL RECEIPT" });
     assert.equal(pdf.subarray(0, 4).toString(), "%PDF");
 });

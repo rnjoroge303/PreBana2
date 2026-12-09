@@ -257,6 +257,21 @@ a {
     padding: 3px 4px;
 }
 
+.adminProfileButton {
+    width: 100%;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.adminProfileButton:hover .profileMenu,
+.adminProfileButton:focus-visible .profileMenu {
+    color: white;
+}
+
 .profileAvatar {
     display: grid;
     width: 31px;
@@ -1703,11 +1718,54 @@ a {
     width: 100%;
 }
 
+.posReceiptButton {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 38px;
+    margin-top: 10px;
+    padding: 0 16px;
+    border: 1px solid #286747;
+    border-radius: 5px;
+    background: #347b57;
+    color: #fff;
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-decoration: none;
+    box-shadow: 0 2px 5px rgb(34 83 57 / 18%);
+}
+
+.posReceiptButton:hover,
+.posReceiptButton:focus-visible {
+    border-color: #1f573a;
+    background: #286747;
+    color: #fff;
+}
+
 .posPaymentHint {
     margin: 0 0 12px;
     color: var(--admin-muted);
     font-size: 0.68rem;
     line-height: 1.5;
+}
+
+.orderBulkToolbar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 0;
+    color: var(--admin-ink-soft);
+    font-size: 0.7rem;
+}
+
+.orderBulkToolbar label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.orderBulkToolbar p {
+    margin: 0;
 }
 
 .dailyReportSection {
@@ -1773,6 +1831,55 @@ a {
 
 .teamLayout {
     grid-template-columns: minmax(240px, 0.8fr) minmax(0, 1.2fr);
+}
+
+.adminAccountsCard {
+    margin-top: 16px;
+}
+
+.adminProfileDialog {
+    width: min(460px, calc(100vw - 32px));
+    max-height: min(90vh, 760px);
+    padding: 22px;
+    overflow-y: auto;
+    border: 1px solid var(--admin-line);
+    border-radius: 18px;
+    background: white;
+    color: var(--admin-ink);
+    box-shadow: 0 24px 80px rgb(23 39 32 / 22%);
+}
+
+.adminProfileDialog::backdrop {
+    background: rgb(20 30 25 / 58%);
+}
+
+.adminProfileDialogHeader {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.adminProfileDialogHeader h2 {
+    margin: 0;
+    font-family: "Manrope", sans-serif;
+    font-size: 1.2rem;
+}
+
+.adminProfileDialog .panelDescription {
+    margin: 12px 0 18px;
+}
+
+.adminProfileDialog .posField small {
+    color: var(--admin-ink-soft);
+    font-weight: 400;
+}
+
+.adminProfileDialogActions {
+    display: grid;
+    gap: 8px;
+    justify-items: start;
+    margin-top: 6px;
 }
 
 .teamFormCard form {
@@ -2162,6 +2269,13 @@ a {
 .adminNavLink[aria-current="page"] .navCount {
     background: #c77f98;
     color: white;
+}
+
+.orderAlertStatus {
+    margin: 6px 12px;
+    color: #f0c4c4;
+    font-size: 0.68rem;
+    line-height: 1.4;
 }
 
 .sidebarBottom {

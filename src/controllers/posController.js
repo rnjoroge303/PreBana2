@@ -218,10 +218,6 @@ async function createSale(req, res, next){
                 }
                 return entry;
             });
-            console.error("[POS] Could not start M-Pesa payment:", {
-                orderId: order.id,
-                error: error.message
-            });
             const clientError = /valid Safaricom|configured|shortcode|passkey|callback URL|Buy Goods|alphanumeric|positive number|description must/i.test(error.message);
             return res.status(clientError ? 400 : 502).json({
                 error: clientError ? error.message : "Could not start M-Pesa payment. Please try again.",

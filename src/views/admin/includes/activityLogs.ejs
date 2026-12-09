@@ -1,0 +1,82 @@
+<div class="panelIntro">
+    <div>
+        <p class="panelEyebrow">STAFF AUDIT TRAIL</p>
+        <h2>Staff activity</h2>
+        <p class="panelDescription">Recent staff sign-ins and workspace activity. Records are kept for one year.</p>
+    </div>
+</div>
+<div class="adminCard tableCard">
+    <div class="tableToolbar">
+        <div><h3>Recent activity</h3><p>Latest 100 records; request content, passwords, phone numbers, and payment codes are not stored.</p></div>
+        <button type="button" class="secondaryAction" id="refreshActivityLogs">Refresh</button>
+    </div>
+    <p class="formFeedback" id="activityLogsFeedback" role="status" aria-live="polite"></p>
+    <div class="tableScroll">
+        <table class="dataTable">
+            <thead>
+                <tr><th>Time</th><th>Staff member</th><th>Activity</th><th>Page or record</th><th>Result</th></tr>
+            </thead>
+            <tbody id="activityLogsRows">
+                <tr><td colspan="5">Loading staff activity...</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+<script>
+    (() => {
+        const rows = document.getElementById("activityLogsRows");
+        const feedback = document.getElementById("activityLogsFeedback");
+        const refreshButton = document.getElementById("refreshActivityLogs");
+
+        async function loadActivity(){
+            refreshButton.disabled = true;
+            feedback.textContent = "Loading activity...";
+            feedback.classList.remove("formFeedbackError");
+            try{
+                const response = await fetch("/pre/admin/activity-logs", { cache: "no-store" });
+                const result = await response.json();
+                if (!response.ok) throw new Error(result.error || "Could not load staff activity.");
+                rows.replaceChildren();
+                if (!result.activities.length){
+                    const emptyRow = document.createElement("tr");
+                    const emptyCell = document.createElement("td");
+                    emptyCell.colSpan = 5;
+                    emptyCell.textContent = "No staff activity has been recorded yet.";
+                    emptyRow.append(emptyCell);
+                    rows.append(emptyRow);
+                }
+                for (const activity of result.activities){
+                    const row = document.createElement("tr");
+                    const timeCell = document.createElement("td");
+                    const staffCell = document.createElement("td");
+                    const actionCell = document.createElement("td");
+                    const pathCell = document.createElement("td");
+                    const resultCell = document.createElement("td");
+                    const date = new Date(activity.createdAt);
+                    timeCell.textContent = Number.isNaN(date.getTime()) ? "—" : date.toLocaleString("en-KE");
+                    staffCell.textContent = activity.actorEmail;
+                    actionCell.textContent = activity.path === "/pre/admin/login"
+                        ? "Signed in"
+                        : activity.path === "/pre/logout"
+                            ? "Signed out"
+                            : `${activity.action === "view" ? "Viewed" : "Changed"} (${activity.method})`;
+                    pathCell.textContent = activity.path;
+                    resultCell.textContent = activity.statusCode >= 400
+                        ? `Not completed (${activity.statusCode})`
+                        : `Completed (${activity.statusCode})`;
+                    row.append(timeCell, staffCell, actionCell, pathCell, resultCell);
+                    rows.append(row);
+                }
+                feedback.textContent = "";
+            } catch(error){
+                feedback.textContent = error.message;
+                feedback.classList.add("formFeedbackError");
+            } finally{
+                refreshButton.disabled = false;
+            }
+        }
+
+        refreshButton.addEventListener("click", loadActivity);
+        loadActivity();
+    })();
+</script>

@@ -62,18 +62,31 @@
 					<svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"></circle><path d="M3 20a6 6 0 0 1 12 0M17 8h4M19 6v4"></path></svg>
 					<span>Staff</span>
 				</a>
+				<a class="adminNavLink" href="#activity" data-panel-link="activity">
+					<svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>
+					<span>Staff activity</span>
+				</a>
 			</nav>
+			<p class="orderAlertStatus" id="adminOrderAlertStatus" role="status" aria-live="polite" hidden></p>
 			<div class="sidebarBottom">
 				<div class="adminStatus"><span></span> Storefront online</div>
 				<a class="storeLink" href="/pre/store" target="_blank" rel="noreferrer">View storefront <span aria-hidden="true">↗</span></a>
 				<a class="storeLink" href="/pre/staff" target="_blank" rel="noreferrer">Open staff workspace <span aria-hidden="true">↗</span></a>
 				<a class="storeLink" href="/pre/admin/signup">Add administrator <span aria-hidden="true">+</span></a>
 				<form class="adminLogoutForm" action="/pre/logout" method="post"><input type="hidden" name="role" value="admin"><button class="storeLink" type="submit">Sign out <span aria-hidden="true">↗</span></button></form>
-				<div class="adminProfile">
-					<span class="profileAvatar">P</span>
-					<span><strong><%= authUser.email %></strong><small>Administrator</small></span>
-					<span class="profileMenu" aria-hidden="true">···</span>
-				</div>
+				<% if (canManageOwnerProfile) { %>
+					<button class="adminProfile adminProfileButton" id="adminProfileButton" type="button" aria-haspopup="dialog" aria-controls="ownerAdminDialog">
+						<span class="profileAvatar">P</span>
+						<span><strong id="adminProfileEmail"><%= authUser.email %></strong><small>Administrator</small></span>
+						<span class="profileMenu" aria-hidden="true">···</span>
+					</button>
+				<% } else { %>
+					<div class="adminProfile">
+						<span class="profileAvatar">P</span>
+						<span><strong><%= authUser.email %></strong><small>Administrator</small></span>
+						<span class="profileMenu" aria-hidden="true">···</span>
+					</div>
+				<% } %>
 			</div>
 		</aside>
 		<main class="adminMain">
@@ -118,9 +131,39 @@
 				<section class="adminPanel" id="team" data-panel-view="team" aria-labelledby="viewTitle" hidden>
 					<%- include("includes/team") %>
 				</section>
+				<section class="adminPanel" id="activity" data-panel-view="activity" aria-labelledby="viewTitle" hidden>
+					<%- include("includes/activityLogs") %>
+				</section>
 			</div>
 		</main>
 	</div>
+	<% if (canManageOwnerProfile) { %>
+		<dialog class="adminProfileDialog" id="ownerAdminDialog" aria-labelledby="ownerAdminDialogTitle">
+			<div class="adminProfileDialogHeader">
+				<div><p class="panelEyebrow">ACCOUNT SECURITY</p><h2 id="ownerAdminDialogTitle">Owner administrator login</h2></div>
+				<button class="secondaryAction" type="button" data-close-owner-dialog aria-label="Close">Close</button>
+			</div>
+			<p class="panelDescription">Create or update the separate owner login. Your .env bootstrap administrator stays unchanged as a fallback.</p>
+			<form id="ownerAdminForm">
+				<label class="posField">Current administrator password
+					<input type="password" name="currentPassword" autocomplete="current-password" required>
+				</label>
+				<label class="posField">Owner administrator email
+					<input type="email" name="email" autocomplete="username" maxlength="254" value="<%= ownerAdmin ? ownerAdmin.email : '' %>" required>
+				</label>
+				<label class="posField">New owner password <small><%= ownerAdmin ? "Leave blank to keep the current password." : "Required for the new owner account." %></small>
+					<input type="password" name="password" autocomplete="new-password" minlength="8" maxlength="72" <%= ownerAdmin ? "" : "required" %>>
+				</label>
+				<label class="posField">Confirm new password
+					<input type="password" name="confirmPassword" autocomplete="new-password" minlength="8" maxlength="72" <%= ownerAdmin ? "" : "required" %>>
+				</label>
+				<div class="adminProfileDialogActions">
+					<button class="primaryAction" id="saveOwnerAdminButton" type="submit"><%= ownerAdmin ? "Save owner login" : "Create owner login" %></button>
+					<p class="formFeedback" id="ownerAdminFeedback" role="status" aria-live="polite"></p>
+				</div>
+			</form>
+		</dialog>
+	<% } %>
 	<script>
 		const panelTitles = {
 			dashboard: "Dashboard overview",
@@ -132,7 +175,8 @@
 			mpesa: "M-Pesa settings",
 			pos: "Point of sale",
 			reports: "Store reports",
-			team: "Staff accounts"
+			team: "Staff accounts",
+			activity: "Staff activity"
 		};
 		const panels = document.querySelectorAll("[data-panel-view]");
 		const panelLinks = document.querySelectorAll("[data-panel-link]");
@@ -540,6 +584,7 @@
 		window.addEventListener("hashchange", showPanel);
 		showPanel();
 		const newOrderBadge = document.getElementById("adminNewOrderBadge");
+		const orderAlertStatus = document.getElementById("adminOrderAlertStatus");
 		async function refreshNewOrderCount(){
 			if (document.hidden) return;
 			try{
@@ -548,8 +593,10 @@
 				const result = await response.json();
 				newOrderBadge.textContent = String(result.count);
 				newOrderBadge.hidden = !result.count;
-			} catch(error){
-				console.warn(error.message);
+				orderAlertStatus.hidden = true;
+			} catch{
+				orderAlertStatus.textContent = "Order alerts are temporarily unavailable.";
+				orderAlertStatus.hidden = false;
 			}
 		}
 		async function markOrdersSeen(){
@@ -557,8 +604,9 @@
 				const response = await fetch("/pre/admin/orders/mark-seen", { method: "POST" });
 				if (!response.ok) throw new Error("Could not mark orders as seen.");
 				await refreshNewOrderCount();
-			} catch(error){
-				console.warn(error.message);
+			} catch{
+				orderAlertStatus.textContent = "Could not update order alerts. Please try again.";
+				orderAlertStatus.hidden = false;
 			}
 		}
 		panelLinks.forEach((link) => link.addEventListener("click", () => {
@@ -571,5 +619,42 @@
 		refreshNewOrderCount();
 		window.setInterval(refreshNewOrderCount, 30000);
 	</script>
+	<% if (canManageOwnerProfile) { %>
+		<script>
+			(() => {
+				const dialog = document.getElementById("ownerAdminDialog");
+				const form = document.getElementById("ownerAdminForm");
+				const feedback = document.getElementById("ownerAdminFeedback");
+				const saveButton = document.getElementById("saveOwnerAdminButton");
+				document.getElementById("adminProfileButton").addEventListener("click", () => dialog.showModal());
+				dialog.querySelector("[data-close-owner-dialog]").addEventListener("click", () => dialog.close());
+				dialog.addEventListener("click", (event) => {
+					if (event.target === dialog) dialog.close();
+				});
+				form.addEventListener("submit", async (event) => {
+					event.preventDefault();
+					saveButton.disabled = true;
+					feedback.textContent = "Saving owner login...";
+					feedback.classList.remove("formFeedbackError");
+					try {
+						const response = await fetch("/pre/admin/owner-account", {
+							method: "PUT",
+							headers: { "Content-Type": "application/json" },
+							body: JSON.stringify(Object.fromEntries(new FormData(form).entries()))
+						});
+						const result = await response.json();
+						if (!response.ok) throw new Error(result.error || "Could not save the owner login.");
+						feedback.textContent = "Owner administrator login saved.";
+						window.setTimeout(() => window.location.reload(), 700);
+					} catch (error) {
+						feedback.textContent = error.message;
+						feedback.classList.add("formFeedbackError");
+					} finally {
+						saveButton.disabled = false;
+					}
+				});
+			})();
+		</script>
+	<% } %>
 </body>
 </html>

@@ -106,3 +106,33 @@ test("STK requests keep Buy Goods transaction type for Till configuration", asyn
         dependencies.restore();
     }
 });
+
+test("STK payment processing does not write progress details to the console", async () => {
+    const dependencies = installStkPush({
+        accountType: "paybill",
+        environment: "production",
+        shortCode: "123456",
+        tillNumber: "",
+        passkey: "passkey",
+        consumerKey: "consumer-key",
+        consumerSecret: "consumer-secret"
+    });
+    const consoleMethods = ["debug", "info", "log", "warn", "error"];
+    const originalMethods = new Map(consoleMethods.map((method) => [method, console[method]]));
+    const output = [];
+    consoleMethods.forEach((method) => {
+        console[method] = (...args) => output.push({ method, args });
+    });
+    try{
+        await dependencies.initiateStkPush({
+            phoneNumber: "0712345678",
+            amount: 250,
+            accountReference: "ORDER1",
+            transactionDesc: "Order payment"
+        });
+        assert.deepEqual(output, []);
+    } finally{
+        consoleMethods.forEach((method) => { console[method] = originalMethods.get(method); });
+        dependencies.restore();
+    }
+});

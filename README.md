@@ -48,11 +48,17 @@ The secret fields are cleared after saving and are not displayed again. Leave th
 
 Changing these settings affects **new payment prompts only**. It does not move money, change old orders, or register payment-confirmation URLs with Safaricom. C2B confirmation for customers who pay without a prompt must be configured separately by the person who maintains the app. Paybill and Till details can differ between Safaricom products, so verify the required setup with Safaricom before accepting live payments.
 
-The settings page is restricted to the designated owner account. By default, this is the initial administrator account. The person who hosts the app can set a different owner account if needed.
+The settings page is available to the bootstrap administrator and the separate owner administrator. The bootstrap login configured with `ADMIN_EMAIL` and `ADMIN_PASSWORD` remains unchanged as a fallback.
 
 ## Staff accounts
 
 An administrator creates staff accounts from the **Staff** section and chooses which parts of the workspace each person can use. Give each person their own account; do not share administrator credentials. If a staff member needs access to a section they cannot see, ask an administrator to review their permissions.
+
+The **Staff** section also lists administrator accounts. To create or update the separate owner administrator login, sign in as the bootstrap administrator or current owner administrator, click the profile at the bottom-left of the workspace, and enter the current password to confirm the change. The bootstrap login remains available if the owner login is changed or forgotten.
+
+## Staff activity history
+
+Administrators can open **Staff activity** to review the latest 100 staff sign-ins and workspace requests, including read-only page access, sales, payment checks, and product changes. Each entry shows the staff account, time, page or record route, and whether the request completed. Activity records are kept for one year. Passwords, request contents, customer phone numbers, and M-Pesa codes are not included.
 
 ## If something goes wrong
 
@@ -73,6 +79,6 @@ An administrator creates staff accounts from the **Staff** section and chooses w
 
 The shop needs a live website, a MongoDB database for products, orders, and accounts, and image storage for product photos. M-Pesa requires Safaricom Daraja credentials and public HTTPS callback URLs.
 
-Before the owner saves M-Pesa settings, configure `MPESA_CONFIG_ENCRYPTION_KEY` in the hosting provider. It must be a private 32-byte key represented by 64 hexadecimal characters. Keep the same key in every deployment that uses the same database; changing or losing it makes saved M-Pesa credentials unreadable. The owner email defaults to `ADMIN_EMAIL`; set `MPESA_SETTINGS_OWNER_EMAIL` to designate a different administrator.
+Before the owner saves M-Pesa settings, configure `MPESA_CONFIG_ENCRYPTION_KEY` in the hosting provider. It must be a private 32-byte key represented by 64 hexadecimal characters. Keep the same key in every deployment that uses the same database; changing or losing it makes saved M-Pesa credentials unreadable. The bootstrap administrator and owner administrator can manage these settings. `MPESA_SETTINGS_OWNER_EMAIL` can also designate another administrator.
 
 Keep deployment secrets in the hosting provider's private environment settings. For local development, use a local `.env` file and never commit it. The example variable names are in [.env.example](./.env.example). After changing the app or its settings, test the sandbox and verify payment callbacks, receipts, reports, and image uploads before relying on the live shop.

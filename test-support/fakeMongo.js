@@ -19,9 +19,11 @@ function matches(document, filter){
 class FakeCollection{
     constructor(){
         this.documents = new Map();
+        this.indexes = [];
     }
 
-    async createIndex(){
+    async createIndex(keys, options = {}){
+        this.indexes.push({ keys: clone(keys), options: clone(options) });
         return "fake-index";
     }
 
@@ -39,6 +41,10 @@ class FakeCollection{
                     }
                     return 0;
                 });
+                return cursor;
+            },
+            limit(count){
+                documents = documents.slice(0, count);
                 return cursor;
             },
             async toArray(){

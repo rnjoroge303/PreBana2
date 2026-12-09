@@ -18,12 +18,6 @@ async function initiateOrderPayment(req, res) {
     try {
         const phoneNumber = formatPhoneNumber(req.body?.phoneNumber || order.paymentPhone || order.customer.phone);
         const orderReference = accountReference(order.id);
-        console.info("[M-Pesa STK] Client payment requested", {
-            orderId: order.id,
-            userId: req.authUser.id,
-            orderAmount: order.total,
-            phoneNumber: `${phoneNumber.slice(0, 3)}******${phoneNumber.slice(-2)}`
-        });
         const response = await initiateStkPush({
             phoneNumber,
             amount: order.total,
@@ -35,11 +29,6 @@ async function initiateOrderPayment(req, res) {
         }
 
         await checkoutController.recordMpesaPush(order.id, req.authUser.id, phoneNumber, response);
-        console.info("[M-Pesa STK] Checkout request linked to order", {
-            orderId: order.id,
-            checkoutRequestId: response.CheckoutRequestID,
-            merchantRequestId: response.MerchantRequestID || null
-        });
         return res.status(202).json({
             success: true,
             orderId: order.id,
@@ -47,10 +36,6 @@ async function initiateOrderPayment(req, res) {
             paymentStatus: "pending"
         });
     } catch (error) {
-        console.error("[M-Pesa STK] Could not initiate order payment", {
-            orderId: order.id,
-            error: error.message
-        });
         const clientError = /valid Safaricom|configured|shortcode|passkey|callback URL|Buy Goods|alphanumeric|positive number|description must/i.test(error.message);
         return res.status(clientError ? 400 : 502).json({
             error: clientError ? error.message : "Could not start M-Pesa payment. Please try again."
