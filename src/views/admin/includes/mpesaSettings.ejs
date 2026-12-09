@@ -50,7 +50,7 @@
     <div class="c2bRegistration">
         <h3>Customer-to-Business (C2B) payments</h3>
         <p class="panelDescription">Register Safaricom confirmation URLs so payments customers make from M-Pesa App, USSD, or SIM Toolkit are saved for staff to verify and redeem.</p>
-        <p class="storageNote">Sandbox C2B uses Daraja's test shortcode 600984; production uses your configured Paybill shortcode or Till number. Registration also requires the public HTTPS host in <code>MPESA_CALLBACK_URL</code> and the private <code>MPESA_C2B_CALLBACK_TOKEN</code>. If Safaricom reports that URLs are already registered, contact Safaricom to remove the existing registration before registering different URLs. Validation fallback is set to Completed.</p>
+        <p class="storageNote">Sandbox C2B uses Daraja's test shortcode 600984; production uses your configured business shortcode (not the separate Till number). Registration also requires the public HTTPS host in <code>MPESA_CALLBACK_URL</code> and the private <code>MPESA_C2B_CALLBACK_TOKEN</code>. If Safaricom reports that URLs are already registered, contact Safaricom to remove the existing registration before registering different URLs. Validation fallback is set to Completed.</p>
         <button class="secondaryAction" id="registerC2bUrls" type="button">Register C2B URLs with Safaricom</button>
     </div>
 </section>

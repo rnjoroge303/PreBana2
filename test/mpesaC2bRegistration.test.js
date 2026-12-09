@@ -142,6 +142,7 @@ test("C2B URL registration rejects missing callback token and Safaricom errors",
 test("C2B URL registration identifies an access-token service failure separately", async () => {
     const tokenError = new Error("Safaricom token service unavailable");
     tokenError.response = {
+        status: 503,
         data: { errorMessage: "Service is currently unreachable. Please try again later" }
     };
     const dependencies = installRegistration({
@@ -155,7 +156,7 @@ test("C2B URL registration identifies an access-token service failure separately
         await assert.rejects(
             dependencies.registerC2BUrls(),
             (error) => error.statusCode === 502
-                && /access-token request failed: Service is currently unreachable/.test(error.message)
+                && /access-token request failed \(HTTP 503\): Service is currently unreachable/.test(error.message)
         );
         assert.equal(dependencies.request, undefined);
     } finally{
@@ -163,12 +164,34 @@ test("C2B URL registration identifies an access-token service failure separately
     }
 });
 
-test("C2B URL registration uses the Till number for a Buy Goods account", async () => {
+test("C2B URL registration preserves OAuth HTTP status when Safaricom sends no message", async () => {
+    const tokenError = new Error("Safaricom rejected the token request");
+    tokenError.response = { status: 400, data: {} };
+    const dependencies = installRegistration({
+        environment: "production",
+        shortCode: "600984",
+        consumerKey: "consumer-key",
+        consumerSecret: "consumer-secret"
+    }, { data: { ResponseCode: "0" } }, tokenError);
+
+    try{
+        await assert.rejects(
+            dependencies.registerC2BUrls(),
+            (error) => error.statusCode === 502
+                && /Could not obtain a Safaricom access token \(HTTP 400\)/.test(error.message)
+        );
+        assert.equal(dependencies.request, undefined);
+    } finally{
+        dependencies.restore();
+    }
+});
+
+test("C2B URL registration uses the business shortcode, not the Till number, for Buy Goods", async () => {
     const dependencies = installRegistration({
         accountType: "till",
         environment: "production",
-        shortCode: "174379",
-        tillNumber: "600984",
+        shortCode: "1455011",
+        tillNumber: "1933730",
         consumerKey: "consumer-key",
         consumerSecret: "consumer-secret"
     }, { data: { ResponseCode: "0", ResponseDescription: "Success" } });
@@ -176,8 +199,8 @@ test("C2B URL registration uses the Till number for a Buy Goods account", async 
     try{
         const result = await dependencies.registerC2BUrls();
         assert.equal(dependencies.request.url, "https://api.safaricom.co.ke/mpesa/c2b/v2/registerurl");
-        assert.equal(dependencies.request.body.ShortCode, "600984");
-        assert.equal(result.shortCode, "600984");
+        assert.equal(dependencies.request.body.ShortCode, "1455011");
+        assert.equal(result.shortCode, "1455011");
     } finally{
         dependencies.restore();
     }

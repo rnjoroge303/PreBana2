@@ -54,10 +54,14 @@ async function registerC2BUrls(){
     } catch(error){
         const responseMessage = error.response?.data?.errorMessage
             || error.response?.data?.ResponseDescription;
+        const status = Number(error.response?.status);
+        const statusSuffix = Number.isInteger(status) && status > 0
+            ? ` (HTTP ${status})`
+            : "";
         throw createRegistrationError(
             responseMessage
-                ? `Safaricom access-token request failed: ${String(responseMessage).slice(0, 240)}`
-                : "Could not obtain a Safaricom access token. Check the Daraja credentials and environment.",
+                ? `Safaricom access-token request failed${statusSuffix}: ${String(responseMessage).slice(0, 240)}`
+                : `Could not obtain a Safaricom access token${statusSuffix}. Check the Daraja credentials and environment.`,
             502
         );
     }

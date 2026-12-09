@@ -50,7 +50,7 @@ Changing these settings affects **new STK prompts** only. It does not move money
 
 1. In the hosting provider, set `MPESA_CALLBACK_URL` to this app's public HTTPS STK callback address and set `MPESA_C2B_CALLBACK_TOKEN` to a private random secret.
 2. Save the correct shortcode, Daraja credentials, and sandbox/production environment in M-Pesa settings.
-3. Select **Register C2B URLs with Safaricom**. Sandbox registration uses Daraja's C2B test shortcode `600984`, which is different from the STK test shortcode. Production registration uses the saved Paybill shortcode or Till number. The validation fallback is **Completed**; the app validates the shortcode and amount, then records successful transactions through the confirmation callback.
+3. Select **Register C2B URLs with Safaricom**. Sandbox registration uses Daraja's C2B test shortcode `600984`, which is different from the STK test shortcode. Production registration uses the saved business shortcode, including for a Till account; do not use the separate Till number as the registration shortcode. The validation fallback is **Completed**; the app validates the shortcode and amount, then records successful transactions through the confirmation callback.
 4. Use the Daraja C2B simulator for sandbox tests. For production, Safaricom must enable C2B for the business shortcode.
 
 Safaricom may reject another registration if URLs are already attached to the shortcode. Contact Safaricom to remove an existing registration before changing registered URLs. Once C2B confirmations are received, staff can match the transaction code and payer phone at POS; each payment can only be redeemed once. Verify the account setup with Safaricom before using it with customers.

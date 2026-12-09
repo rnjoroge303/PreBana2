@@ -6,8 +6,7 @@ function getC2BShortCode(config){
     if (config?.environment !== "production"){
         return sandboxC2BShortCode;
     }
-    const value = config?.accountType === "till" ? config.tillNumber : config?.shortCode;
-    return String(value || "").trim();
+    return String(config?.shortCode || "").trim();
 }
 
 function getC2BCallbackToken(){
