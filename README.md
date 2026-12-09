@@ -89,7 +89,7 @@ Set the required MongoDB and JWT variables in Render's Environment settings. Add
 
 ### Vercel
 
-The Vercel configuration routes requests through `api/index.js`. Connect the repository to Vercel and configure `MONGODB_URI`, `MONGODB_DB_NAME`, and `JWT_SECRET` in the required deployment environments. Connect the Blob store to the Vercel project to provide Blob access. Configure the M-Pesa callback URL to the deployed HTTPS domain.
+The Vercel configuration routes requests through `api/index.js` and includes PDFKit's dynamically loaded standard-font files in the serverless function bundle. Connect the repository to Vercel and configure `MONGODB_URI`, `MONGODB_DB_NAME`, and `JWT_SECRET` in the required deployment environments. Connect the Blob store to the Vercel project to provide Blob access. Configure the M-Pesa callback URL to the deployed HTTPS domain.
 
 ### GitHub Actions
 
