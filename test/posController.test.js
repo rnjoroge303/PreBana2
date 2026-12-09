@@ -80,11 +80,41 @@ function installPosDependencies(stkResponse = {}) {
         }
     };
     const paymentStore = {
+        normalizePhone(value) {
+            let digits = String(value || "").replace(/\D/g, "");
+            if (digits.startsWith("0")) digits = `254${digits.slice(1)}`;
+            if (digits.startsWith("7") || digits.startsWith("1")) digits = `254${digits}`;
+            return /^254[17]\d{8}$/.test(digits) ? digits : null;
+        },
         normalizeReceipt(reference) {
             return String(reference || "").trim().toUpperCase();
         },
         async findPayment(reference) {
             return payments.get(String(reference).toUpperCase()) || null;
+        },
+        async findLatestUnredeemedC2bPayment(phone, amount) {
+            return [...payments.values()]
+                .filter((payment) => payment.source === "c2b"
+                    && payment.phone === phone
+                    && !payment.redeemedAt
+                    && (amount === undefined
+                        || Math.round(Number(payment.amount) * 100) === Math.round(Number(amount) * 100)))
+                .sort((left, right) => String(right.paidAt || "").localeCompare(String(left.paidAt || ""))
+                    || String(right.receipt).localeCompare(String(left.receipt)))[0] || null;
+        },
+        async listC2bPayments({ page = 1, phone, receipt } = {}) {
+            const matches = [...payments.values()]
+                .filter((payment) => payment.source === "c2b"
+                    && (!phone || payment.phone === phone)
+                    && (!receipt || payment.receipt === receipt))
+                .sort((left, right) => String(right.paidAt || "").localeCompare(String(left.paidAt || ""))
+                    || String(right.receipt).localeCompare(String(left.receipt)));
+            const start = (page - 1) * 50;
+            return {
+                payments: matches.slice(start, start + 50),
+                hasMore: matches.length > start + 50,
+                page
+            };
         },
         async redeemPayment(reference, phone, amount, orderId) {
             const payment = payments.get(String(reference).toUpperCase());
@@ -284,7 +314,7 @@ test("POS M-Pesa sale sends an STK prompt and remains pending for callback confi
     }
 });
 
-test("POS redeems a matching pre-existing M-Pesa payment and blocks reuse", async () => {
+test("POS redeems a matching pre-existing C2B payment by phone and blocks reuse", async () => {
     const dependencies = installPosDependencies();
     dependencies.payments.set("ABC12345", {
         receipt: "ABC12345",
@@ -299,8 +329,7 @@ test("POS redeems a matching pre-existing M-Pesa payment and blocks reuse", asyn
         const saleRequest = request({
             items: [{ productId: "PB-TEST-1", quantity: 1 }],
             paymentMethod: "mpesa_manual",
-            paymentPhone: "0712345678",
-            paymentReference: "abc12345"
+            paymentPhone: "0712345678"
         });
         saleRequest.workspaceBase = "/pre/staff";
         const response = createResponse();
@@ -310,25 +339,69 @@ test("POS redeems a matching pre-existing M-Pesa payment and blocks reuse", asyn
         assert.equal(response.body.paymentStatus, "paid");
         assert.equal(response.body.paymentReference, "ABC12345");
         assert.equal(dependencies.orders[0].mpesa.source, "c2b");
-        assert.equal(dependencies.orders[0].paymentMethod, "M-Pesa payment code");
+        assert.equal(dependencies.orders[0].paymentMethod, "M-Pesa C2B payment");
         assert.equal(dependencies.payments.get("ABC12345").redeemedBy, dependencies.orders[0].id);
 
         const duplicateResponse = createResponse();
         const duplicateRequest = request({
             items: [{ productId: "PB-TEST-1", quantity: 1 }],
             paymentMethod: "mpesa_manual",
-            paymentPhone: "0712345678",
-            paymentReference: "ABC12345"
+            paymentPhone: "0712345678"
         });
         await controller.createSale(duplicateRequest, duplicateResponse, (error) => { throw error; });
-        assert.equal(duplicateResponse.statusCode, 409);
-        assert.match(duplicateResponse.body.error, /already been redeemed/);
+        assert.equal(duplicateResponse.statusCode, 404);
+        assert.match(duplicateResponse.body.error, /No unused Paybill\/Till payment/);
     } finally {
         dependencies.restore();
     }
 });
 
-test("staff can redeem a payment using only its transaction code and payer phone", async () => {
+test("POS picks the newest unredeemed C2B payment matching phone and sale total", async () => {
+    const dependencies = installPosDependencies();
+    dependencies.payments.set("C2BOLD01", {
+        receipt: "C2BOLD01",
+        phone: "254712345678",
+        amount: 250,
+        source: "c2b",
+        paidAt: "2026-12-08T10:00:00.000Z",
+        redeemedAt: null
+    });
+    dependencies.payments.set("C2BNEW01", {
+        receipt: "C2BNEW01",
+        phone: "254712345678",
+        amount: 250,
+        source: "c2b",
+        paidAt: "2026-12-09T10:00:00.000Z",
+        redeemedAt: null
+    });
+    dependencies.payments.set("C2BWRONG", {
+        receipt: "C2BWRONG",
+        phone: "254712345678",
+        amount: 500,
+        source: "c2b",
+        paidAt: "2026-12-10T10:00:00.000Z",
+        redeemedAt: null
+    });
+    try {
+        const controller = dependencies.loadController();
+        const response = createResponse();
+        await controller.createSale(request({
+            items: [{ productId: "PB-TEST-1", quantity: 1 }],
+            paymentMethod: "mpesa_manual",
+            paymentPhone: "0712345678"
+        }), response, (error) => { throw error; });
+
+        assert.equal(response.statusCode, 201);
+        assert.equal(response.body.paymentReference, "C2BNEW01");
+        assert.equal(dependencies.payments.get("C2BNEW01").redeemedBy, dependencies.orders[0].id);
+        assert.equal(dependencies.payments.get("C2BOLD01").redeemedAt, null);
+        assert.equal(dependencies.payments.get("C2BWRONG").redeemedAt, null);
+    } finally {
+        dependencies.restore();
+    }
+});
+
+test("staff can redeem the newest C2B payment using only payer phone", async () => {
     const dependencies = installPosDependencies();
     dependencies.payments.set("C2B12345", {
         receipt: "C2B12345",
@@ -343,7 +416,6 @@ test("staff can redeem a payment using only its transaction code and payer phone
     try {
         const controller = dependencies.loadController();
         const redeemRequest = request({
-            paymentReference: "C2B12345",
             paymentPhone: "0712345678"
         });
         redeemRequest.workspaceBase = "/pre/staff";
@@ -360,7 +432,46 @@ test("staff can redeem a payment using only its transaction code and payer phone
 
         const duplicateResponse = createResponse();
         await controller.redeemMpesaPayment(redeemRequest, duplicateResponse, (error) => { throw error; });
-        assert.equal(duplicateResponse.statusCode, 409);
+        assert.equal(duplicateResponse.statusCode, 404);
+    } finally {
+        dependencies.restore();
+    }
+});
+
+test("POS lists received C2B payments by payer phone without exposing other payment sources", async () => {
+    const dependencies = installPosDependencies();
+    dependencies.payments.set("C2BSEARCH1", {
+        receipt: "C2BSEARCH1",
+        phone: "254712345678",
+        payerName: "Jane Doe",
+        amount: 500,
+        source: "c2b",
+        paidAt: "2026-12-09T10:00:00.000Z",
+        redeemedAt: "2026-12-09T11:00:00.000Z",
+        redeemedBy: "PB-POS-20261209-ABC123"
+    });
+    dependencies.payments.set("STKSEARCH1", {
+        receipt: "STKSEARCH1",
+        phone: "254712345678",
+        amount: 500,
+        source: "stk",
+        paidAt: "2026-12-09T12:00:00.000Z",
+        redeemedAt: null
+    });
+    try {
+        const controller = dependencies.loadController();
+        const response = createResponse();
+        await controller.listReceivedC2bPayments(
+            request(null, { search: "0712345678", page: "1" }),
+            response,
+            (error) => { throw error; }
+        );
+
+        assert.deepEqual(response.headers, { "Cache-Control": "no-store" });
+        assert.equal(response.body.payments.length, 1);
+        assert.equal(response.body.payments[0].receipt, "C2BSEARCH1");
+        assert.equal(response.body.payments[0].redeemedBy, "PB-POS-20261209-ABC123");
+        assert.equal(response.body.hasMore, false);
     } finally {
         dependencies.restore();
     }

@@ -35,22 +35,22 @@ async function getCollection(){
     return db.collection("mpesaConfig");
 }
 
-function getEnvironmentConfig(){
+function getUnconfiguredConfig(){
     return {
         accountType: "till",
-        environment: process.env.MPESA_ENV === "production" ? "production" : "sandbox",
-        shortCode: String(process.env.MPESA_SHORT_CODE || ""),
-        tillNumber: String(process.env.MPESA_TILL_NUMBER || ""),
-        consumerKey: String(process.env.MPESA_CONSUMER_KEY || ""),
-        consumerSecret: String(process.env.MPESA_CONSUMER_SECRET || ""),
-        passkey: String(process.env.MPESA_PASSKEY || "")
+        environment: "sandbox",
+        shortCode: "",
+        tillNumber: "",
+        consumerKey: "",
+        consumerSecret: "",
+        passkey: ""
     };
 }
 
 async function getActiveConfig(){
     const collection = await getCollection();
     const document = await collection.findOne({ _id: documentId });
-    if (!document) return getEnvironmentConfig();
+    if (!document) return getUnconfiguredConfig();
 
     const key = getEncryptionKey();
     return {
@@ -77,14 +77,14 @@ async function getPublicSettings(){
             source: "database"
         };
     }
-    const config = getEnvironmentConfig();
+    const config = getUnconfiguredConfig();
     return {
         accountType: config.accountType,
         environment: config.environment,
         shortCode: config.shortCode,
         tillNumber: config.tillNumber,
-        credentialsConfigured: secretFields.every((field) => Boolean(config[field])),
-        source: "environment"
+        credentialsConfigured: false,
+        source: "unconfigured"
     };
 }
 
@@ -112,16 +112,14 @@ async function updateSettings(input, updatedBy){
     const collection = await getCollection();
     const existing = await collection.findOne({ _id: documentId });
     const key = getEncryptionKey();
-    const currentConfig = existing || getEnvironmentConfig();
-    const canReuseCredentials = currentConfig.environment === environment
-        && String(currentConfig.shortCode || "") === shortCode;
+    const canReuseCredentials = Boolean(existing)
+        && existing.environment === environment
+        && String(existing.shortCode || "") === shortCode;
     const fallback = canReuseCredentials
-        ? existing
-            ? Object.fromEntries(secretFields.map((field) => [
-                field,
-                decryptSecret(existing.secrets?.[field], key) || ""
-            ]))
-            : getEnvironmentConfig()
+        ? Object.fromEntries(secretFields.map((field) => [
+            field,
+            decryptSecret(existing.secrets?.[field], key) || ""
+        ]))
         : Object.fromEntries(secretFields.map((field) => [field, ""]));
     const secrets = {};
     for (const field of secretFields){

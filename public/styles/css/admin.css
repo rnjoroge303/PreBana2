@@ -2231,9 +2231,47 @@ a {
 
 .mpesaVerificationForm {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: end;
     gap: 12px;
+}
+
+.receivedC2bPaymentsCard {
+    display: grid;
+    gap: 12px;
+    margin-top: 16px;
+    padding: 18px;
+}
+
+.receivedC2bPaymentsCard h3,
+.receivedC2bPaymentsCard p {
+    margin-top: 0;
+}
+
+.receivedC2bPaymentsSearch {
+    display: grid;
+    grid-template-columns: minmax(220px, 1fr) auto auto;
+    align-items: end;
+    gap: 10px;
+}
+
+.receivedC2bPaymentsSearch .posField {
+    margin-bottom: 0;
+}
+
+.receivedC2bPaymentsTable {
+    min-width: 700px;
+}
+
+.receivedC2bPaymentsTable small {
+    color: var(--admin-muted);
+}
+
+@media (max-width: 700px) {
+    .mpesaVerificationForm,
+    .receivedC2bPaymentsSearch {
+        grid-template-columns: minmax(0, 1fr);
+    }
 }
 
 @media (prefers-reduced-motion: reduce) {

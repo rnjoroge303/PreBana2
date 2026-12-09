@@ -12,6 +12,16 @@ function matches(document, filter){
             return expected.some((condition) => matches(document, condition));
         }
         const actual = getValue(document, key);
+        if (expected
+            && typeof expected === "object"
+            && !Array.isArray(expected)
+            && Object.keys(expected).some((operator) => operator.startsWith("$"))){
+            return Object.entries(expected).every(([operator, value]) => {
+                if (operator === "$gte") return actual >= value;
+                if (operator === "$lt") return actual < value;
+                return false;
+            });
+        }
         return Array.isArray(actual) ? actual.includes(expected) : actual === expected;
     });
 }
@@ -41,6 +51,10 @@ class FakeCollection{
                     }
                     return 0;
                 });
+                return cursor;
+            },
+            skip(count){
+                documents = documents.slice(Math.max(0, count));
                 return cursor;
             },
             limit(count){

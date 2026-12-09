@@ -4,16 +4,20 @@ const crypto = require('node:crypto');
 const cachedTokens = new Map();
 
 const getMpesaAccessToken = async (config = {}) => {
-  const environment = config.environment || process.env.MPESA_ENV;
-  const consumerKey = config.consumerKey || process.env.MPESA_CONSUMER_KEY;
-  const consumerSecret = config.consumerSecret || process.env.MPESA_CONSUMER_SECRET;
+  const environment = config.environment;
+  const consumerKey = config.consumerKey;
+  const consumerSecret = config.consumerSecret;
 
   const baseUrl = environment === 'production'
     ? 'https://api.safaricom.co.ke'
     : 'https://sandbox.safaricom.co.ke';
 
+  if (!['sandbox', 'production'].includes(environment)) {
+    throw new Error('Choose an M-Pesa environment in owner M-Pesa settings');
+  }
+
   if (!consumerKey || !consumerSecret) {
-    throw new Error('M-Pesa consumer credentials are not configured');
+    throw new Error('Configure Daraja consumer key and secret in owner M-Pesa settings');
   }
 
   const cacheKey = crypto

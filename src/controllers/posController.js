@@ -45,7 +45,7 @@ function createSaleOrder(req, saleItems, paymentMethod, phoneNumber){
         paymentStatus: paymentMethod === "cash" ? "paid" : "pending",
         paymentMethod: paymentMethod === "cash"
             ? "Cash"
-            : paymentMethod === "mpesa_manual" ? "M-Pesa payment code" : "M-Pesa STK Push",
+            : paymentMethod === "mpesa_manual" ? "M-Pesa C2B payment" : "M-Pesa STK Push",
         paymentConfirmedAt: paymentMethod === "cash" ? now : null,
         inventoryDeducted: paymentMethod === "cash",
         salesChannel: "physical",
@@ -62,7 +62,7 @@ async function createSale(req, res, next){
     try{
         const method = String(req.body?.paymentMethod || "").trim().toLowerCase();
         if (!["cash", "mpesa", "mpesa_manual"].includes(method)){
-            return res.status(400).json({ error: "Choose cash, an M-Pesa prompt, or an already-paid M-Pesa code." });
+            return res.status(400).json({ error: "Choose cash, an M-Pesa prompt, or an already-paid Paybill/Till payment." });
         }
         const items = normalizeItems(req.body?.items);
         if (!items){
@@ -95,17 +95,12 @@ async function createSale(req, res, next){
 
         if (method === "cash" || method === "mpesa_manual"){
             let payment = null;
-            const paymentReference = String(req.body?.paymentReference || "").trim().toUpperCase();
             if (method === "mpesa_manual"){
-                if (!/^[A-Z0-9]{6,20}$/.test(paymentReference)){
-                    return res.status(400).json({ error: "Enter the M-Pesa transaction code (6–20 letters or numbers)." });
-                }
-                payment = await paymentStore.findPayment(paymentReference);
-                if (!payment || payment.phone !== phoneNumber){
-                    return res.status(404).json({ error: "No payment matches that M-Pesa code and payer phone." });
-                }
-                if (payment.redeemedAt){
-                    return res.status(409).json({ error: "This M-Pesa payment has already been redeemed." });
+                payment = await paymentStore.findLatestUnredeemedC2bPayment(phoneNumber, order.total);
+                if (!payment){
+                    return res.status(404).json({
+                        error: "No unused Paybill/Till payment matches this phone and sale total."
+                    });
                 }
                 if (Math.round(Number(payment.amount) * 100) !== Math.round(Number(order.total) * 100)){
                     return res.status(409).json({ error: `The recorded payment amount (${Number(payment.amount).toLocaleString("en-KE")}) does not match this sale total (${Number(order.total).toLocaleString("en-KE")}).` });
@@ -231,23 +226,17 @@ async function createSale(req, res, next){
 
 async function redeemMpesaPayment(req, res, next){
     try{
-        const receipt = paymentStore.normalizeReceipt(req.body?.paymentReference);
-        if (!/^[A-Z0-9]{6,20}$/.test(receipt)){
-            return res.status(400).json({ error: "Enter the M-Pesa transaction code (6–20 letters or numbers)." });
-        }
         let phone;
         try{
             phone = formatPhoneNumber(req.body?.paymentPhone);
         } catch(error){
             return res.status(400).json({ error: error.message });
         }
-        const payment = await paymentStore.findPayment(receipt);
-        if (!payment || payment.phone !== phone){
-            return res.status(404).json({ error: "No payment matches that M-Pesa code and payer phone." });
+        const payment = await paymentStore.findLatestUnredeemedC2bPayment(phone);
+        if (!payment){
+            return res.status(404).json({ error: "No unused Paybill/Till payment was found for this phone." });
         }
-        if (payment.redeemedAt){
-            return res.status(409).json({ error: "This M-Pesa payment has already been redeemed." });
-        }
+        const receipt = payment.receipt;
 
         const orderId = createSaleId();
         const redeemedPayment = await paymentStore.redeemPayment(
@@ -313,6 +302,50 @@ async function redeemMpesaPayment(req, res, next){
             total: order.total,
             paymentReference: receipt,
             receiptUrl: `${req.workspaceBase || "/pre/admin"}/pos/sales/${encodeURIComponent(orderId)}/receipt`
+        });
+    } catch(error){
+        return next(error);
+    }
+}
+
+async function listReceivedC2bPayments(req, res, next){
+    try{
+        const search = String(req.query?.search || "").trim();
+        if (search.length > 100){
+            return res.status(400).json({ error: "Payment search must be 100 characters or fewer." });
+        }
+        const page = req.query?.page === undefined ? 1 : Number(req.query.page);
+        if (!Number.isInteger(page) || page < 1 || page > 10000){
+            return res.status(400).json({ error: "Payment list page is invalid." });
+        }
+
+        let phone;
+        let receipt;
+        if (search){
+            phone = paymentStore.normalizePhone(search) || undefined;
+            if (!phone){
+                receipt = paymentStore.normalizeReceipt(search);
+                if (!/^[A-Z0-9]{6,20}$/.test(receipt)){
+                    return res.status(400).json({ error: "Enter a valid payer phone or M-Pesa transaction code." });
+                }
+            }
+        }
+
+        const result = await paymentStore.listC2bPayments({ page, phone, receipt });
+        res.set("Cache-Control", "no-store");
+        return res.json({
+            payments: result.payments.map((payment) => ({
+                receipt: payment.receipt,
+                phone: payment.phone,
+                payerName: payment.payerName || null,
+                amount: Number(payment.amount),
+                paidAt: payment.paidAt,
+                accountReference: payment.accountReference || null,
+                redeemedAt: payment.redeemedAt || null,
+                redeemedBy: payment.redeemedBy || null
+            })),
+            hasMore: result.hasMore,
+            page: result.page
         });
     } catch(error){
         return next(error);
@@ -570,5 +603,6 @@ module.exports = {
     getDailySalesReport,
     downloadDailySalesReportPdf,
     getSalePaymentStatus,
+    listReceivedC2bPayments,
     redeemMpesaPayment
 };

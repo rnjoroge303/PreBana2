@@ -134,6 +134,7 @@ function registerPosRoutes(routePrefix, role) {
 
     router.post(`${routePrefix}/pos/sales`, ...access, posController.createSale);
     router.post(`${routePrefix}/payments/redeem`, ...access, posController.redeemMpesaPayment);
+    router.get(`${routePrefix}/payments/received`, ...access, posController.listReceivedC2bPayments);
     router.get(`${routePrefix}/pos/sales/:id/status`, ...access, posController.getSalePaymentStatus);
     router.get(`${routePrefix}/pos/sales/:id/receipt`, ...access, async (req, res, next) => {
         try {

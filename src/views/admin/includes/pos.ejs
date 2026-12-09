@@ -2,7 +2,7 @@
     <div>
         <p class="panelEyebrow">IN-STORE SALES</p>
         <h2>Point of sale</h2>
-        <p class="panelDescription">Build a walk-in sale, take cash or send an M-Pesa prompt, and print the receipt.</p>
+        <p class="panelDescription">Build a walk-in sale, take cash, send an M-Pesa prompt, or match an existing Paybill/Till payment using the payer phone.</p>
     </div>
 </div>
 <div class="posLayout">
@@ -47,14 +47,11 @@
                 <select name="paymentMethod" id="posPaymentMethod">
                     <option value="cash">Cash</option>
                     <option value="mpesa">M-Pesa prompt</option>
-                    <option value="mpesa_manual">Already paid by M-Pesa (code)</option>
+                    <option value="mpesa_manual">Already paid by M-Pesa</option>
                 </select>
             </label>
             <label class="posField" id="posMpesaPhoneField" hidden>M-Pesa phone
                 <input name="paymentPhone" id="posPaymentPhone" type="tel" maxlength="24" placeholder="07XX XXX XXX" autocomplete="tel">
-            </label>
-            <label class="posField" id="posMpesaCodeField" hidden>M-Pesa transaction code
-                <input name="paymentReference" id="posPaymentReference" type="text" maxlength="20" placeholder="e.g. QWE123ABC" autocomplete="off">
             </label>
             <p class="posPaymentHint" id="posPaymentHint">Cash sales are recorded as paid immediately.</p>
             <button class="primaryAction posSubmit" id="posSubmit" type="submit">Complete cash sale</button>
@@ -64,17 +61,42 @@
 </div>
 <section class="adminCard mpesaVerificationCard" aria-labelledby="mpesaVerificationTitle">
     <h3 id="mpesaVerificationTitle">Verify a payment already made</h3>
-    <p class="panelDescription">Enter the M-Pesa transaction code and payer phone. The saved amount is verified automatically and can only be redeemed once.</p>
+    <p class="panelDescription">Enter the payer phone. The newest unused Paybill/Till payment for that number is retrieved and can only be redeemed once.</p>
     <form id="mpesaVerificationForm" class="mpesaVerificationForm">
-        <label class="posField">M-Pesa transaction code
-            <input name="paymentReference" type="text" maxlength="20" required autocomplete="off" placeholder="e.g. QWE123ABC">
-        </label>
         <label class="posField">Payer phone number
             <input name="paymentPhone" type="tel" maxlength="24" required autocomplete="tel" placeholder="07XX XXX XXX">
         </label>
-        <button class="primaryAction" id="mpesaVerificationSubmit" type="submit">Find and redeem payment</button>
+        <button class="primaryAction" id="mpesaVerificationSubmit" type="submit">Find newest payment and redeem</button>
     </form>
     <p class="formFeedback" id="mpesaVerificationFeedback" role="status" aria-live="polite"></p>
+</section>
+<section class="adminCard receivedC2bPaymentsCard" aria-labelledby="receivedC2bPaymentsTitle">
+    <div class="tableToolbar">
+        <div>
+            <h3 id="receivedC2bPaymentsTitle">Received Paybill/Till payments</h3>
+            <p>Browse C2B payments received by the shop. Newest payments appear first.</p>
+        </div>
+        <button class="secondaryAction" id="refreshC2bPayments" type="button">Refresh</button>
+    </div>
+    <form id="receivedC2bPaymentsSearchForm" class="receivedC2bPaymentsSearch">
+        <label class="posField">Search by payer phone or transaction code
+            <input name="search" type="search" maxlength="100" placeholder="Enter a phone number or M-Pesa receipt">
+        </label>
+        <button class="secondaryAction" type="submit">Search</button>
+        <button class="secondaryAction" id="clearC2bPaymentSearch" type="button">Show all</button>
+    </form>
+    <div class="tableScroll">
+        <table class="dataTable receivedC2bPaymentsTable">
+            <thead>
+                <tr><th>Receipt</th><th>Payer</th><th>Amount</th><th>Received</th><th>Status</th><th>Sale</th></tr>
+            </thead>
+            <tbody id="receivedC2bPaymentRows">
+                <tr><td colspan="6">Loading received payments...</td></tr>
+            </tbody>
+        </table>
+    </div>
+    <p class="formFeedback" id="receivedC2bPaymentsFeedback" role="status" aria-live="polite"></p>
+    <button class="secondaryAction" id="loadMoreC2bPayments" type="button" hidden>Load older payments</button>
 </section>
 <div id="posProductData" hidden data-products="<%= JSON.stringify(products.map(({ id, name, price, stock }) => ({ id, name, price: Number(price), stock: Number(stock) }))) %>"></div>
 <%- include("pos-script") %>

@@ -38,13 +38,13 @@ const initiateStkPush = async ({ phoneNumber, amount, accountReference, transact
     const callbackUrl = process.env.MPESA_CALLBACK_URL;
 
     if (!shortCode || !passkey || !config.consumerKey || !config.consumerSecret) {
-        throw new Error('M-Pesa shortcode, Daraja credentials, or passkey is not configured');
+        throw new Error('Configure the M-Pesa shortcode, Daraja credentials, and passkey in owner M-Pesa settings');
     }
     if (!/^\d+$/.test(shortCode)) {
         throw new Error('M-Pesa shortcode must contain digits only');
     }
     if (config.accountType === 'till' && (!tillNumber || !/^\d+$/.test(tillNumber))) {
-        throw new Error('Configure a numeric MPESA_TILL_NUMBER for Buy Goods');
+        throw new Error('Configure a numeric Till number in owner M-Pesa settings for Buy Goods');
     }
     if (!callbackUrl) {
         throw new Error('M-Pesa callback URL is not configured');

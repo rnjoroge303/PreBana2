@@ -44,16 +44,16 @@ The designated owner administrator can open **M-Pesa settings** in the administr
 4. Enter the Daraja consumer key, consumer secret, and STK passkey supplied for the selected account.
 5. Save the settings and verify the setup with a test before using it with customers.
 
-The secret fields are cleared after saving and are not displayed again. Leave them blank to keep saved credentials when the shortcode and environment have not changed. Enter new credentials when changing the shortcode or switching between sandbox and production.
+The secret fields are cleared after saving and are not displayed again. Leave them blank to keep saved credentials when the shortcode and environment have not changed. Enter new credentials when changing the shortcode or switching between sandbox and production. Merchant credentials are stored encrypted in MongoDB; do not put the consumer key, consumer secret, passkey, shortcode, Till number, or environment in `.env`.
 
 Changing these settings affects **new STK prompts** only. It does not move money or change old orders. To receive payments made directly through the M-Pesa App, USSD, or SIM Toolkit, configure the C2B callback settings and register the URLs from this page:
 
 1. In the hosting provider, set `MPESA_CALLBACK_URL` to this app's public HTTPS STK callback address and set `MPESA_C2B_CALLBACK_TOKEN` to a private random secret.
 2. Save the correct shortcode, Daraja credentials, and sandbox/production environment in M-Pesa settings.
 3. Select **Register C2B URLs with Safaricom**. Sandbox registration uses Daraja's C2B test shortcode `600984`, which is different from the STK test shortcode. Production registration uses the saved business shortcode, including for a Till account; do not use the separate Till number as the registration shortcode. The validation fallback is **Completed**; the app validates the shortcode and amount, then records successful transactions through the confirmation callback.
-4. Use the Daraja C2B simulator for sandbox tests. For production, Safaricom must enable C2B for the business shortcode.
+4. Use the Daraja C2B simulator for sandbox tests. For production, Safaricom must enable C2B for the business shortcode. Received confirmations are stored in MongoDB and appear in the POS payment history; historical payments from before callbacks were registered are not imported automatically.
 
-Safaricom may reject another registration if URLs are already attached to the shortcode. Contact Safaricom to remove an existing registration before changing registered URLs. Once C2B confirmations are received, staff can match the transaction code and payer phone at POS; each payment can only be redeemed once. Verify the account setup with Safaricom before using it with customers.
+Safaricom may reject another registration if URLs are already attached to the shortcode. Contact Safaricom to remove an existing registration before changing registered URLs. For an in-store sale already paid by C2B, staff can enter the payer phone; the newest unused payment matching the sale total is redeemed once. The POS also lists received C2B payments, including their redemption status.
 
 The settings page is available to the bootstrap administrator and the separate owner administrator. The bootstrap login configured with `ADMIN_EMAIL` and `ADMIN_PASSWORD` remains unchanged as a fallback.
 
@@ -70,7 +70,7 @@ Administrators can open **Staff activity** to review the latest 100 staff sign-i
 ## If something goes wrong
 
 - **An order is still pending:** Check the M-Pesa transaction and allow time for Safaricom's confirmation. Avoid sending repeated payment prompts until the first attempt has been checked.
-- **A payment code is not found:** Confirm the transaction code and payer phone number, and check that the payment reached the shop's registered payment records. A code that was already used cannot be redeemed again.
+- **A payment is not found:** Confirm the payer phone number and check that the payment reached the shop's registered Paybill/Till records. Only unused payments can be redeemed; received payments can be searched in the POS history.
 - **A receipt or report will not download:** Try again once. If it still fails, contact the person who maintains the app and provide the order or report date and the error message. Do not send passwords or payment credentials.
 - **You cannot sign in:** Check that you are using the right email and password. Ask an administrator to confirm that your account is active; staff accounts are managed by administrators.
 - **The product image or shop data is missing:** Contact the person who maintains the app rather than re-entering large amounts of data. They can check the image storage, database, and backups.
@@ -88,4 +88,4 @@ The shop needs a live website, a MongoDB database for products, orders, and acco
 
 Before the owner saves M-Pesa settings, configure `MPESA_CONFIG_ENCRYPTION_KEY` in the hosting provider. It must be a private 32-byte key represented by 64 hexadecimal characters. Keep the same key in every deployment that uses the same database; changing or losing it makes saved M-Pesa credentials unreadable. The bootstrap administrator and owner administrator can manage these settings. `MPESA_SETTINGS_OWNER_EMAIL` can also designate another administrator.
 
-Keep deployment secrets in the hosting provider's private environment settings. For local development, use a local `.env` file and never commit it. The example variable names are in [.env.example](./.env.example). After changing the app or its settings, test the sandbox and verify payment callbacks, receipts, reports, and image uploads before relying on the live shop.
+Keep deployment secrets in the hosting provider's private environment settings. For local development, use a local `.env` file and never commit it. Merchant M-Pesa settings are entered by the owner in the admin page and encrypted in MongoDB. Keep `MPESA_CALLBACK_URL`, `MPESA_C2B_CALLBACK_TOKEN`, and `MPESA_CONFIG_ENCRYPTION_KEY` in deployment configuration; these are callback/deployment secrets, not merchant account credentials. The example variable names are in [.env.example](./.env.example). After changing the app or its settings, test the sandbox and verify payment callbacks, receipts, reports, and image uploads before relying on the live shop.

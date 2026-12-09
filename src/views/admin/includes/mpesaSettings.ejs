@@ -93,7 +93,7 @@
                 status.classList.toggle("statusPending", !settings.credentialsConfigured);
                 source.textContent = settings.source === "database"
                     ? "Using owner-managed settings"
-                    : "Using server environment settings until owner settings are saved";
+                    : "Owner-managed M-Pesa settings have not been saved yet";
                 if (settings.credentialsConfigured){
                     form.querySelectorAll('[name="consumerKey"], [name="consumerSecret"], [name="passkey"]')
                         .forEach((input) => {

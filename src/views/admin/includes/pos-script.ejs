@@ -11,16 +11,23 @@
         const methodSelect = document.getElementById("posPaymentMethod");
         const phoneField = document.getElementById("posMpesaPhoneField");
         const phoneInput = document.getElementById("posPaymentPhone");
-        const codeField = document.getElementById("posMpesaCodeField");
-        const codeInput = document.getElementById("posPaymentReference");
         const feedback = document.getElementById("posFeedback");
         const submitButton = document.getElementById("posSubmit");
         const paymentHint = document.getElementById("posPaymentHint");
         const cart = new Map();
         const verificationForm = document.getElementById("mpesaVerificationForm");
+        const c2bPaymentsSearchForm = document.getElementById("receivedC2bPaymentsSearchForm");
+        const c2bPaymentsSearchInput = c2bPaymentsSearchForm.elements.search;
+        const c2bPaymentRows = document.getElementById("receivedC2bPaymentRows");
+        const c2bPaymentsFeedback = document.getElementById("receivedC2bPaymentsFeedback");
+        const c2bPaymentsRefresh = document.getElementById("refreshC2bPayments");
+        const c2bPaymentsClear = document.getElementById("clearC2bPaymentSearch");
+        const c2bPaymentsLoadMore = document.getElementById("loadMoreC2bPayments");
         const productData = document.getElementById("posProductData");
         const posProducts = JSON.parse(productData.dataset.products);
         const currency = (amount) => `KSh ${Number(amount || 0).toLocaleString("en-KE")}`;
+        let c2bPaymentsPage = 1;
+        let c2bPaymentsLoading = false;
 
         if (!form) return;
 
@@ -82,17 +89,15 @@
             const isMpesa = methodSelect.value === "mpesa";
             const isManualPayment = methodSelect.value === "mpesa_manual";
             phoneField.hidden = !isMpesa && !isManualPayment;
-            codeField.hidden = !isManualPayment;
             phoneInput.required = isMpesa || isManualPayment;
-            codeInput.required = isManualPayment;
             paymentHint.textContent = isMpesa
                 ? "An STK prompt will be sent to this phone. The sale is confirmed after payment is received."
                 : isManualPayment
-                    ? "The code and payer phone are checked against recorded M-Pesa payments. The amount must match this sale and the payment can only be used once."
+                    ? "The newest unused Paybill/Till payment for this phone that matches the sale total will be used."
                     : "Cash sales are recorded as paid immediately.";
             submitButton.textContent = isMpesa
                 ? "Send M-Pesa prompt"
-                : isManualPayment ? "Verify payment and complete sale" : "Complete cash sale";
+                : isManualPayment ? "Find payment and complete sale" : "Complete cash sale";
         }
 
         productSearch.addEventListener("input", () => {
@@ -146,7 +151,11 @@
             event.preventDefault();
             if (!cart.size) return;
             submitButton.disabled = true;
-            feedback.textContent = methodSelect.value === "mpesa" ? "Sending M-Pesa prompt..." : "Saving cash sale...";
+            feedback.textContent = methodSelect.value === "mpesa"
+                ? "Sending M-Pesa prompt..."
+                : methodSelect.value === "mpesa_manual"
+                    ? "Finding the newest matching Paybill/Till payment..."
+                    : "Saving cash sale...";
             feedback.classList.remove("formFeedbackError");
             try{
                 const body = Object.fromEntries(new FormData(form).entries());
@@ -164,6 +173,7 @@
                 setPaymentMethod();
                 renderCart();
                 if (result.paymentStatus === "paid"){
+                    if (result.paymentReference) loadC2bPayments();
                     feedback.textContent = result.paymentReference
                         ? `M-Pesa payment ${result.paymentReference} matched and redeemed. Total ${currency(result.total)}. `
                         : `Cash sale saved. Total ${currency(result.total)}. `;
@@ -198,6 +208,7 @@
                 verificationFeedback.textContent = `Payment ${result.paymentReference} confirmed for ${currency(result.total)} and redeemed.`;
                 verificationForm.reset();
                 appendReceiptButton(verificationFeedback, result.receiptUrl);
+                loadC2bPayments();
             } catch(error){
                 verificationFeedback.textContent = error.message;
                 verificationFeedback.classList.add("formFeedbackError");
@@ -205,6 +216,92 @@
                 verificationButton.disabled = false;
             }
         });
+
+        function appendPaymentCell(row, value){
+            const cell = document.createElement("td");
+            cell.textContent = value || "—";
+            row.append(cell);
+        }
+
+        function renderC2bPayment(payment){
+            const row = document.createElement("tr");
+            appendPaymentCell(row, payment.receipt);
+            const payerCell = document.createElement("td");
+            if (payment.payerName){
+                const payerName = document.createElement("span");
+                payerName.textContent = payment.payerName;
+                const payerPhone = document.createElement("small");
+                payerPhone.textContent = payment.phone;
+                payerCell.append(payerName, document.createElement("br"), payerPhone);
+            } else{
+                payerCell.textContent = payment.phone;
+            }
+            row.append(payerCell);
+            appendPaymentCell(row, currency(payment.amount));
+            const paidAt = new Date(payment.paidAt);
+            appendPaymentCell(row, Number.isNaN(paidAt.getTime())
+                ? "—"
+                : paidAt.toLocaleString("en-KE", { timeZone: "Africa/Nairobi" }));
+            appendPaymentCell(row, payment.redeemedAt ? "Redeemed" : "Available");
+            appendPaymentCell(row, payment.redeemedBy);
+            c2bPaymentRows.append(row);
+        }
+
+        async function loadC2bPayments(append = false){
+            if (c2bPaymentsLoading) return;
+            c2bPaymentsLoading = true;
+            const page = append ? c2bPaymentsPage + 1 : 1;
+            c2bPaymentsRefresh.disabled = true;
+            c2bPaymentsLoadMore.disabled = true;
+            c2bPaymentsFeedback.textContent = "Loading received payments...";
+            c2bPaymentsFeedback.classList.remove("formFeedbackError");
+            if (!append){
+                c2bPaymentRows.replaceChildren();
+            }
+            try{
+                const query = new URLSearchParams({ page: String(page) });
+                const search = c2bPaymentsSearchInput.value.trim();
+                if (search) query.set("search", search);
+                const response = await fetch(`${posWorkspaceBase}/payments/received?${query}`, { cache: "no-store" });
+                const result = await response.json();
+                if (!response.ok) throw new Error(result.error || "Could not load received payments.");
+                if (!append) c2bPaymentRows.replaceChildren();
+                if (result.payments.length){
+                    result.payments.forEach(renderC2bPayment);
+                } else if (!append){
+                    const row = document.createElement("tr");
+                    const cell = document.createElement("td");
+                    cell.colSpan = 6;
+                    cell.textContent = "No received Paybill/Till payments found.";
+                    row.append(cell);
+                    c2bPaymentRows.append(row);
+                }
+                c2bPaymentsPage = page;
+                c2bPaymentsLoadMore.hidden = !result.hasMore;
+                c2bPaymentsFeedback.textContent = result.payments.length
+                    ? `Loaded ${result.payments.length} payment${result.payments.length === 1 ? "" : "s"}.`
+                    : "No additional payments found.";
+            } catch(error){
+                c2bPaymentsFeedback.textContent = error.message;
+                c2bPaymentsFeedback.classList.add("formFeedbackError");
+            } finally{
+                c2bPaymentsLoading = false;
+                c2bPaymentsRefresh.disabled = false;
+                c2bPaymentsLoadMore.disabled = false;
+            }
+        }
+
+        c2bPaymentsSearchForm.addEventListener("submit", (event) => {
+            event.preventDefault();
+            loadC2bPayments();
+        });
+        c2bPaymentsRefresh.addEventListener("click", () => loadC2bPayments());
+        c2bPaymentsClear.addEventListener("click", () => {
+            c2bPaymentsSearchForm.reset();
+            loadC2bPayments();
+        });
+        c2bPaymentsLoadMore.addEventListener("click", () => loadC2bPayments(true));
+        loadC2bPayments();
 
         async function pollSaleStatus(orderId){
             for (let attempt = 0; attempt < 30; attempt += 1){

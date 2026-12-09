@@ -34,9 +34,35 @@ test("owner M-Pesa settings encrypt secrets and activate the configured Paybill"
     ];
     const previousEnv = Object.fromEntries(envNames.map((name) => [name, process.env[name]]));
     process.env.MPESA_CONFIG_ENCRYPTION_KEY = "a".repeat(64);
-    for (const name of envNames.slice(1)) delete process.env[name];
+    for (const name of envNames.slice(1)) process.env[name] = `legacy-${name}`;
     const dependencies = installConfigStore();
     try{
+        const unconfigured = await dependencies.store.getPublicSettings();
+        assert.deepEqual(unconfigured, {
+            accountType: "till",
+            environment: "sandbox",
+            shortCode: "",
+            tillNumber: "",
+            credentialsConfigured: false,
+            source: "unconfigured"
+        });
+        const emptyConfig = await dependencies.store.getActiveConfig();
+        assert.equal(emptyConfig.consumerKey, "");
+        assert.equal(emptyConfig.consumerSecret, "");
+
+        await assert.rejects(
+            dependencies.store.updateSettings({
+                accountType: "paybill",
+                environment: "production",
+                shortCode: "123456",
+                tillNumber: "",
+                consumerKey: "",
+                consumerSecret: "",
+                passkey: ""
+            }, "owner-1"),
+            /Enter the Daraja consumer key/
+        );
+
         const settings = await dependencies.store.updateSettings({
             accountType: "paybill",
             environment: "production",
