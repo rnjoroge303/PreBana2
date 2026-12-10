@@ -88,7 +88,11 @@ async function registerC2BUrls(){
             environment,
             shortCode,
             responseDescription: String(response.data?.ResponseDescription || "C2B URLs registered."),
-            requestId: String(response.data?.OriginatorCoversationID || "")
+            requestId: String(
+                response.data?.OriginatorCoversationID
+                || response.data?.OriginatorConversationID
+                || ""
+            )
         };
     } catch(error){
         if (error.statusCode) throw error;

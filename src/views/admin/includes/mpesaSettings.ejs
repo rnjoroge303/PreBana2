@@ -31,7 +31,7 @@
                 <input class="formControl" name="tillNumber" inputmode="numeric" pattern="[0-9]{5,12}" maxlength="12">
             </label>
         </div>
-        <p class="panelDescription" id="mpesaAccountHelp">Buy Goods uses the shortcode and Till number provided by Safaricom.</p>
+        <p class="panelDescription" id="mpesaAccountHelp">For Buy Goods, enter Safaricom's Store / Head Office shortcode as the business shortcode, and enter the customer-facing Till number separately.</p>
         <div class="formTwoCol">
             <label class="fieldLabel">Daraja consumer key
                 <input class="formControl" name="consumerKey" type="password" maxlength="512" autocomplete="new-password" placeholder="Leave blank to keep the saved key">
@@ -50,7 +50,7 @@
     <div class="c2bRegistration">
         <h3>Customer-to-Business (C2B) payments</h3>
         <p class="panelDescription">Register Safaricom confirmation URLs so payments customers make from M-Pesa App, USSD, or SIM Toolkit are saved for staff to verify and redeem.</p>
-        <p class="storageNote">Sandbox C2B uses Daraja's test shortcode 600984; production uses your configured business shortcode (not the separate Till number). Registration also requires the public HTTPS host in <code>MPESA_CALLBACK_URL</code> and the private <code>MPESA_C2B_CALLBACK_TOKEN</code>. If Safaricom reports that URLs are already registered, contact Safaricom to remove the existing registration before registering different URLs. Validation fallback is set to Completed.</p>
+        <p class="storageNote">Sandbox C2B uses Daraja's test shortcode 600984; production uses the configured Store / Head Office business shortcode, not the customer-facing Till number. Registration also requires the public HTTPS host in <code>MPESA_CALLBACK_URL</code> and the private <code>MPESA_C2B_CALLBACK_TOKEN</code>. Production URL registration is normally one-time. If Safaricom reports that URLs are already registered, do not keep retrying; ask Safaricom to verify the existing URLs or reset them before changing registration. Validation fallback is set to Completed.</p>
         <button class="secondaryAction" id="registerC2bUrls" type="button">Register C2B URLs with Safaricom</button>
     </div>
 </section>
@@ -74,7 +74,7 @@
             tillInput.disabled = !isTill;
             if (!isTill) tillInput.value = "";
             accountHelp.textContent = isTill
-                ? "Buy Goods uses the shortcode and Till number provided by Safaricom."
+                ? "For Buy Goods, enter Safaricom's Store / Head Office shortcode as the business shortcode, and enter the customer-facing Till number separately."
                 : "Paybill STK uses the Paybill shortcode as both the business shortcode and destination number.";
         }
 

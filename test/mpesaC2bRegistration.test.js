@@ -103,6 +103,29 @@ test("C2B URL registration sends secured callbacks and Completed response type",
     }
 });
 
+test("C2B URL registration accepts the corrected OriginatorConversationID response key", async () => {
+    const dependencies = installRegistration({
+        accountType: "paybill",
+        environment: "production",
+        shortCode: "600984",
+        consumerKey: "consumer-key",
+        consumerSecret: "consumer-secret"
+    }, {
+        data: {
+            ResponseCode: "0",
+            ResponseDescription: "Success",
+            OriginatorConversationID: "registration-corrected-key"
+        }
+    });
+
+    try{
+        const result = await dependencies.registerC2BUrls();
+        assert.equal(result.requestId, "registration-corrected-key");
+    } finally{
+        dependencies.restore();
+    }
+});
+
 test("C2B URL registration rejects missing callback token and Safaricom errors", async () => {
     const missingTokenDependencies = installRegistration({
         environment: "sandbox",

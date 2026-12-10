@@ -42,7 +42,7 @@ The designated owner administrator can open **M-Pesa settings** in the administr
 
 1. Select **Till / Buy Goods** or **Paybill**.
 2. Select **Sandbox / test** while testing, or **Production / live** only after Safaricom has enabled the live account and credentials.
-3. Enter the shortcode and, for Till, the Till number.
+3. Enter the business shortcode and, for Till, the Till number. For a Buy Goods Till, use the Safaricom-issued Store / Head Office shortcode as the business shortcode; enter the customer-facing Till number separately.
 4. Enter the Daraja consumer key, consumer secret, and STK passkey supplied for the selected account.
 5. Save the settings and verify the setup with a test before using it with customers.
 
@@ -52,7 +52,7 @@ Changing these settings affects **new STK prompts** only. It does not move money
 
 1. In the hosting provider, set `MPESA_CALLBACK_URL` to this app's public HTTPS STK callback address and set `MPESA_C2B_CALLBACK_TOKEN` to a private random secret.
 2. Save the correct shortcode, Daraja credentials, and sandbox/production environment in M-Pesa settings.
-3. Select **Register C2B URLs with Safaricom**. Sandbox registration uses Daraja's C2B test shortcode `600984`, which is different from the STK test shortcode. Production registration uses the saved business shortcode, including for a Till account; do not use the separate Till number as the registration shortcode. The validation fallback is **Completed**; the app validates the shortcode and amount, then records successful transactions through the confirmation callback.
+3. Select **Register C2B URLs with Safaricom** only when registering for the first time. Sandbox registration uses Daraja's C2B test shortcode `600984`, which is different from the STK test shortcode. Production registration uses the saved Store / Head Office business shortcode, including for a Till account; do not use the customer-facing Till number as the registration shortcode. Production URLs are normally registered once. If Safaricom reports that URLs are already registered, do not keep retrying; ask Safaricom to verify the current URLs or reset them before changing registration. The validation fallback is **Completed**; the app validates the shortcode and amount, then records successful transactions through the confirmation callback.
 4. Use the Daraja C2B simulator for sandbox tests. For production, Safaricom must enable C2B for the business shortcode. Received confirmations are stored in MongoDB and appear in the POS payment history.
 
 Safaricom may reject another registration if URLs are already attached to the shortcode. Contact Safaricom to remove an existing registration before changing registered URLs. For an in-store sale already paid by C2B, staff can enter the payer phone; the newest unused payment matching the sale total is redeemed once. The POS also lists received C2B payments, including their redemption status.

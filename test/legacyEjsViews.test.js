@@ -36,6 +36,9 @@ test("admin M-Pesa settings UI supports Till and Paybill without rendering saved
     assert.match(html, /id="registerC2bUrls"/);
     assert.match(html, /MPESA_C2B_CALLBACK_TOKEN/);
     assert.match(html, /Validation fallback is set to Completed/i);
+    assert.match(html, /Store \/ Head Office shortcode/i);
+    assert.match(html, /Production URL registration is normally one-time/i);
+    assert.match(html, /do not keep retrying/i);
     assert.match(html, /tillInput\.disabled = !isTill;\s*if \(!isTill\) tillInput\.value = "";/);
     assert.doesNotMatch(html, /name="consumerSecret"[^>]*value=/);
 });
