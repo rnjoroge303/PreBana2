@@ -8,7 +8,6 @@ const {
   handleMpesaC2BConfirmation,
   handleMpesaC2BValidation
 } = require(path.join(__dirname, 'src', 'controllers', 'callbackurl'));
-const { runC2bPullReconciliation } = require(path.join(__dirname, 'src', 'controllers', 'mpesaPullController'));
 const mainRoutes = require(path.join(__dirname, 'src', 'routes', 'mainRoutes'));
 const port = Number(process.env.PORT) || 8080;
 
@@ -26,7 +25,6 @@ app.set('views', views);
 app.use(express.static(path.join(__dirname, 'public')));
 app.use(express.json({ limit: '64kb' }));
 app.use(express.urlencoded({ extended: true, limit: '32kb' }));
-app.get('/api/cron/c2b-pull', runC2bPullReconciliation);
 app.post('/api/mpesa/callback', handleMpesaCallback);
 app.post('/api/c2b/validation', handleMpesaC2BValidation);
 app.post('/api/c2b/confirmation', handleMpesaC2BConfirmation);
