@@ -231,10 +231,10 @@
                 const payerName = document.createElement("span");
                 payerName.textContent = payment.payerName;
                 const payerPhone = document.createElement("small");
-                payerPhone.textContent = payment.phone;
+                payerPhone.textContent = payment.phone || "Phone unavailable";
                 payerCell.append(payerName, document.createElement("br"), payerPhone);
             } else{
-                payerCell.textContent = payment.phone;
+                payerCell.textContent = payment.phone || "Phone unavailable";
             }
             row.append(payerCell);
             appendPaymentCell(row, currency(payment.amount));

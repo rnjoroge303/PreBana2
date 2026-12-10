@@ -23,7 +23,10 @@ async function recordPayment(payment){
     const receipt = normalizeReceipt(payment.receipt);
     const phone = normalizePhone(payment.phone);
     const amount = Number(payment.amount);
-    if (!/^[A-Z0-9]{6,20}$/.test(receipt) || !phone || !Number.isFinite(amount) || amount <= 0){
+    if (!/^[A-Z0-9]{6,20}$/.test(receipt)
+        || (!phone && payment.allowMissingPhone !== true)
+        || !Number.isFinite(amount)
+        || amount <= 0){
         throw new Error("M-Pesa payment is missing a valid receipt, payer phone, or amount.");
     }
 
@@ -31,7 +34,7 @@ async function recordPayment(payment){
     const document = {
         _id: receipt,
         receipt,
-        phone,
+        phone: phone || null,
         amount,
         source: String(payment.source || "unknown"),
         accountReference: String(payment.accountReference || "").slice(0, 100) || null,

@@ -145,3 +145,33 @@ test("received C2B payments are searchable and paginated newest first", async ()
         dependencies.restore();
     }
 });
+
+test("pulled C2B payments with unavailable phone numbers remain in history but cannot be phone-matched", async () => {
+    const dependencies = installPaymentStore();
+    try{
+        const { store } = dependencies;
+        const payment = await store.recordPayment({
+            receipt: "C2BPULLED1",
+            phone: "2547******78",
+            amount: 125,
+            source: "c2b",
+            allowMissingPhone: true,
+            paidAt: "2026-12-10T00:00:00.000Z"
+        });
+
+        assert.equal(payment.phone, null);
+        assert.equal((await store.listC2bPayments({ receipt: payment.receipt })).payments.length, 1);
+        assert.equal(await store.findLatestUnredeemedC2bPayment("0712345678", 125), null);
+        await assert.rejects(
+            store.recordPayment({
+                receipt: "C2BINVALID1",
+                phone: "2547******78",
+                amount: 125,
+                source: "c2b"
+            }),
+            /valid receipt, payer phone, or amount/
+        );
+    } finally{
+        dependencies.restore();
+    }
+});
