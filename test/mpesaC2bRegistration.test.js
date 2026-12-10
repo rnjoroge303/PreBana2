@@ -17,7 +17,8 @@ function installRegistration(config, darajaResponse, tokenError){
         callbackUrl: process.env.MPESA_CALLBACK_URL,
         callbackToken: process.env.MPESA_C2B_CALLBACK_TOKEN
     };
-    let request;
+    const requests = [];
+    const responses = Array.isArray(darajaResponse) ? [...darajaResponse] : [darajaResponse];
     require.cache[authPath] = {
         id: authPath,
         filename: authPath,
@@ -41,8 +42,10 @@ function installRegistration(config, darajaResponse, tokenError){
         loaded: true,
         exports: {
             async post(url, body, options){
-                request = { url, body, options };
-                return darajaResponse;
+                requests.push({ url, body, options });
+                const nextResponse = responses.shift();
+                if (nextResponse instanceof Error) throw nextResponse;
+                return nextResponse;
             }
         }
     };
@@ -52,7 +55,8 @@ function installRegistration(config, darajaResponse, tokenError){
 
     return {
         get registerC2BUrls(){ return require(registrationPath).registerC2BUrls; },
-        get request(){ return request; },
+        get request(){ return requests[requests.length - 1]; },
+        get requests(){ return requests; },
         restore(){
             for (const [modulePath, cachedModule] of previousModules){
                 delete require.cache[modulePath];
@@ -89,9 +93,11 @@ test("C2B URL registration sends secured callbacks and Completed response type",
         assert.deepEqual(dependencies.request.body, {
             ShortCode: "600984",
             ResponseType: "Completed",
-            ValidationURL: `https://shop.example/api/c2b/validation?token=${callbackToken}`,
-            ConfirmationURL: `https://shop.example/api/c2b/confirmation?token=${callbackToken}`
+            ValidationURL: `https://shop.example/api/c2b/validation/${callbackToken}`,
+            ConfirmationURL: `https://shop.example/api/c2b/confirmation/${callbackToken}`
         });
+        assert.doesNotMatch(dependencies.request.body.ValidationURL, /\?/);
+        assert.doesNotMatch(dependencies.request.body.ConfirmationURL, /\?/);
         assert.match(callbackToken, /^[a-f0-9]{64}$/);
         assert.doesNotMatch(dependencies.request.body.ValidationURL, /mpesa/i);
         assert.doesNotMatch(dependencies.request.body.ConfirmationURL, /mpesa/i);
@@ -229,7 +235,27 @@ test("C2B URL registration uses the business shortcode, not the Till number, for
     }
 });
 
-test("sandbox C2B registration uses the C2B test shortcode instead of the STK shortcode", async () => {
+test("sandbox C2B registration uses the configured C2B shortcode override", async () => {
+    const dependencies = installRegistration({
+        accountType: "paybill",
+        environment: "sandbox",
+        shortCode: "174379",
+        c2bSandboxShortCode: "600999",
+        consumerKey: "consumer-key",
+        consumerSecret: "consumer-secret"
+    }, { data: { ResponseCode: "0", ResponseDescription: "Success" } });
+
+    try{
+        const result = await dependencies.registerC2BUrls();
+        assert.equal(dependencies.request.url, "https://sandbox.safaricom.co.ke/mpesa/c2b/v1/registerurl");
+        assert.equal(dependencies.request.body.ShortCode, "600999");
+        assert.equal(result.shortCode, "600999");
+    } finally{
+        dependencies.restore();
+    }
+});
+
+test("sandbox C2B registration defaults to shortcode 600984 when no override is set", async () => {
     const dependencies = installRegistration({
         accountType: "paybill",
         environment: "sandbox",
@@ -240,9 +266,31 @@ test("sandbox C2B registration uses the C2B test shortcode instead of the STK sh
 
     try{
         const result = await dependencies.registerC2BUrls();
-        assert.equal(dependencies.request.url, "https://sandbox.safaricom.co.ke/mpesa/c2b/v2/registerurl");
         assert.equal(dependencies.request.body.ShortCode, "600984");
         assert.equal(result.shortCode, "600984");
+    } finally{
+        dependencies.restore();
+    }
+});
+
+test("sandbox C2B registration falls back to v2 only when v1 is unavailable", async () => {
+    const dependencies = installRegistration({
+        accountType: "paybill",
+        environment: "sandbox",
+        shortCode: "174379",
+        consumerKey: "consumer-key",
+        consumerSecret: "consumer-secret"
+    }, [
+        { data: { ResponseCode: "404", ResponseDescription: "Not Found" } },
+        { data: { ResponseCode: "0", ResponseDescription: "Success" } }
+    ]);
+
+    try{
+        const result = await dependencies.registerC2BUrls();
+        assert.equal(dependencies.requests.length, 2);
+        assert.equal(dependencies.requests[0].url, "https://sandbox.safaricom.co.ke/mpesa/c2b/v1/registerurl");
+        assert.equal(dependencies.requests[1].url, "https://sandbox.safaricom.co.ke/mpesa/c2b/v2/registerurl");
+        assert.equal(result.endpoint, "/mpesa/c2b/v2/registerurl");
     } finally{
         dependencies.restore();
     }

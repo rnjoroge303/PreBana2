@@ -27,6 +27,9 @@
             <label class="fieldLabel">Business shortcode
                 <input class="formControl" name="shortCode" inputmode="numeric" pattern="[0-9]{5,12}" maxlength="12" required>
             </label>
+            <label class="fieldLabel" id="mpesaC2bSandboxShortCodeField">Sandbox C2B shortcode override (optional)
+                <input class="formControl" name="c2bSandboxShortCode" inputmode="numeric" pattern="[0-9]{5,12}" maxlength="12" placeholder="Default: 600984">
+            </label>
             <label class="fieldLabel" id="mpesaTillField">Till number
                 <input class="formControl" name="tillNumber" inputmode="numeric" pattern="[0-9]{5,12}" maxlength="12">
             </label>
@@ -50,7 +53,7 @@
     <div class="c2bRegistration">
         <h3>Customer-to-Business (C2B) payments</h3>
         <p class="panelDescription">Register Safaricom confirmation URLs so payments customers make from M-Pesa App, USSD, or SIM Toolkit are saved for staff to verify and redeem.</p>
-        <p class="storageNote">Sandbox C2B uses Daraja's test shortcode 600984; production uses the configured Store / Head Office business shortcode, not the customer-facing Till number. Registration also requires the public HTTPS host in <code>MPESA_CALLBACK_URL</code> and the private <code>MPESA_C2B_CALLBACK_TOKEN</code>. Production URL registration is normally one-time. If Safaricom reports that URLs are already registered, do not keep retrying; ask Safaricom to verify the existing URLs or reset them before changing registration. Validation fallback is set to Completed.</p>
+        <p class="storageNote">Sandbox C2B uses Daraja's test shortcode 600984 unless the optional override above is set; production uses the configured Store / Head Office business shortcode, not the customer-facing Till number. New registrations use path-token callback URLs. This changes previously registered query-token URLs: keep the legacy callback routes available until Safaricom resets and re-registers Production URLs. Registration also requires the public HTTPS host in <code>MPESA_CALLBACK_URL</code> and the private <code>MPESA_C2B_CALLBACK_TOKEN</code>. Production URL registration is normally one-time. If Safaricom reports that URLs are already registered, do not keep retrying; ask Safaricom to verify the existing URLs or reset them before changing registration. Validation fallback is set to Completed.</p>
         <button class="secondaryAction" id="registerC2bUrls" type="button">Register C2B URLs with Safaricom</button>
     </div>
 </section>
@@ -63,6 +66,8 @@
         const accountType = document.getElementById("mpesaAccountType");
         const tillField = document.getElementById("mpesaTillField");
         const tillInput = form.elements.tillNumber;
+        const environmentInput = form.elements.environment;
+        const sandboxShortCodeField = document.getElementById("mpesaC2bSandboxShortCodeField");
         const accountHelp = document.getElementById("mpesaAccountHelp");
         const status = document.getElementById("mpesaConfigStatus");
         const source = document.getElementById("mpesaConfigSource");
@@ -78,6 +83,11 @@
                 : "Paybill STK uses the Paybill shortcode as both the business shortcode and destination number.";
         }
 
+        function updateSandboxShortCode(){
+            const isSandbox = environmentInput.value === "sandbox";
+            sandboxShortCodeField.hidden = !isSandbox;
+        }
+
         async function loadSettings(){
             try{
                 const response = await fetch("/pre/admin/mpesa-settings", { cache: "no-store" });
@@ -87,6 +97,7 @@
                 form.elements.accountType.value = settings.accountType || "till";
                 form.elements.environment.value = settings.environment || "sandbox";
                 form.elements.shortCode.value = settings.shortCode || "";
+                form.elements.c2bSandboxShortCode.value = settings.c2bSandboxShortCode || "";
                 form.elements.tillNumber.value = settings.tillNumber || "";
                 status.textContent = settings.credentialsConfigured ? "Configured" : "Needs credentials";
                 status.classList.toggle("statusPaid", settings.credentialsConfigured);
@@ -103,6 +114,7 @@
                         });
                 }
                 updateAccountType();
+                updateSandboxShortCode();
             } catch(error){
                 feedback.textContent = error.message;
                 feedback.classList.add("formFeedbackError");
@@ -110,6 +122,7 @@
         }
 
         accountType.addEventListener("change", updateAccountType);
+        environmentInput.addEventListener("change", updateSandboxShortCode);
         form.addEventListener("submit", async (event) => {
             event.preventDefault();
             saveButton.disabled = true;
@@ -137,7 +150,7 @@
         });
 
         registerButton.addEventListener("click", async () => {
-            if (!window.confirm("Register C2B callback URLs for the currently configured shortcode and environment? Safaricom may require support to remove an existing registration before you can change these URLs.")){
+            if (!window.confirm("Register C2B callback URLs for the currently configured shortcode and environment? New URLs use a path token. Safaricom may require support to remove an existing registration before you can change these URLs.")){
                 return;
             }
             registerButton.disabled = true;
@@ -147,7 +160,7 @@
                 const response = await fetch("/pre/admin/mpesa-settings/c2b-registration", { method: "POST" });
                 const result = await response.json();
                 if (!response.ok) throw new Error(result.error || "Could not register C2B URLs.");
-                feedback.textContent = `C2B URLs registered for shortcode ${result.registration.shortCode} (${result.registration.environment}).`;
+                feedback.textContent = `C2B URLs registered for shortcode ${result.registration.shortCode} (${result.registration.environment}, ${result.registration.endpoint}).`;
             } catch(error){
                 feedback.textContent = error.message;
                 feedback.classList.add("formFeedbackError");
@@ -157,6 +170,7 @@
         });
 
         updateAccountType();
+        updateSandboxShortCode();
         loadSettings();
     })();
 </script>

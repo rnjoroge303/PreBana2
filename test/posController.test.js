@@ -109,6 +109,35 @@ function installPosDependencies(stkResponse = {}) {
                 .sort((left, right) => String(right.paidAt || "").localeCompare(String(left.paidAt || ""))
                     || String(right.receipt).localeCompare(String(left.receipt)))[0] || null;
         },
+        async findLatestC2bPaymentByPhone(phone) {
+            return [...payments.values()]
+                .filter((payment) => payment.source === "c2b" && payment.phone === phone)
+                .sort((left, right) => String(right.paidAt || "").localeCompare(String(left.paidAt || ""))
+                    || String(right.receipt).localeCompare(String(left.receipt)))[0] || null;
+        },
+        async findUnredeemedC2bPayment({ receipt, phone, query, amount } = {}) {
+            const lookup = String(receipt || phone || query || "").trim();
+            if (/^[A-Z0-9]{6,20}$/i.test(lookup) && receipt){
+                const payment = payments.get(lookup.toUpperCase());
+                return payment && !payment.redeemedAt
+                    && (amount === undefined
+                        || Math.round(Number(payment.amount) * 100) === Math.round(Number(amount) * 100))
+                    ? payment
+                    : null;
+            }
+            const normalizedPhone = String(phone || query || "").replace(/\D/g, "");
+            const formattedPhone = normalizedPhone.startsWith("0")
+                ? `254${normalizedPhone.slice(1)}`
+                : normalizedPhone;
+            return [...payments.values()]
+                .filter((payment) => payment.source === "c2b"
+                    && payment.phone === formattedPhone
+                    && !payment.redeemedAt
+                    && (amount === undefined
+                        || Math.round(Number(payment.amount) * 100) === Math.round(Number(amount) * 100)))
+                .sort((left, right) => String(right.paidAt || "").localeCompare(String(left.paidAt || ""))
+                    || String(right.receipt).localeCompare(String(left.receipt)))[0] || null;
+        },
         async listC2bPayments({ page = 1, phone, receipt } = {}) {
             const matches = [...payments.values()]
                 .filter((payment) => payment.source === "c2b"
@@ -365,8 +394,8 @@ test("POS redeems a matching pre-existing C2B payment by phone and blocks reuse"
             paymentPhone: "0712345678"
         });
         await controller.createSale(duplicateRequest, duplicateResponse, (error) => { throw error; });
-        assert.equal(duplicateResponse.statusCode, 404);
-        assert.match(duplicateResponse.body.error, /No unused Paybill\/Till payment/);
+        assert.equal(duplicateResponse.statusCode, 409);
+        assert.match(duplicateResponse.body.error, /already been redeemed/);
     } finally {
         dependencies.restore();
     }
@@ -435,6 +464,32 @@ test("POS phone lookup suggests receipt code when no phone-and-amount match exis
     }
 });
 
+test("POS returns 409 with the recorded amount when a phone payment does not match the sale", async () => {
+    const dependencies = installPosDependencies();
+    dependencies.payments.set("C2BAMOUNT1", {
+        receipt: "C2BAMOUNT1",
+        phone: "254712345678",
+        amount: 500,
+        source: "c2b",
+        paidAt: "2026-12-10T10:00:00.000Z",
+        redeemedAt: null
+    });
+    try {
+        const controller = dependencies.loadController();
+        const response = createResponse();
+        await controller.createSale(request({
+            items: [{ productId: "PB-TEST-1", quantity: 1 }],
+            paymentMethod: "mpesa_manual",
+            paymentPhone: "0712345678"
+        }), response, (error) => { throw error; });
+
+        assert.equal(response.statusCode, 409);
+        assert.match(response.body.error, /recorded payment amount \(500\).*sale total \(250\)/);
+    } finally {
+        dependencies.restore();
+    }
+});
+
 test("manual C2B lookup does not fall back to the separate customer phone field", async () => {
     const dependencies = installPosDependencies();
     dependencies.payments.set("C2BPHONE1", {
@@ -478,7 +533,7 @@ test("POS redeems a C2B receipt only when it matches the cart total", async () =
         await controller.createSale(request({
             items: [{ productId: "PB-TEST-1", quantity: 1 }],
             paymentMethod: "mpesa_manual",
-            paymentPhone: "c2breceipt1"
+            c2bReceipt: "c2breceipt1"
         }), response, (error) => { throw error; });
 
         assert.equal(response.statusCode, 201);
@@ -502,7 +557,7 @@ test("POS redeems a C2B receipt only when it matches the cart total", async () =
             await wrongAmountController.createSale(request({
                 items: [{ productId: "PB-TEST-1", quantity: 1 }],
                 paymentMethod: "mpesa_manual",
-                paymentPhone: "C2BRECEIPT2"
+                c2bReceipt: "C2BRECEIPT2"
             }), wrongAmountResponse, (error) => { throw error; });
 
             assert.equal(wrongAmountResponse.statusCode, 409);
@@ -547,7 +602,8 @@ test("staff can redeem the newest C2B payment using only payer phone", async () 
 
         const duplicateResponse = createResponse();
         await controller.redeemMpesaPayment(redeemRequest, duplicateResponse, (error) => { throw error; });
-        assert.equal(duplicateResponse.statusCode, 404);
+        assert.equal(duplicateResponse.statusCode, 409);
+        assert.match(duplicateResponse.body.error, /already been redeemed/);
     } finally {
         dependencies.restore();
     }

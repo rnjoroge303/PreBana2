@@ -52,12 +52,38 @@ Changing these settings affects **new STK prompts** only. It does not move money
 
 1. In the hosting provider, set `MPESA_CALLBACK_URL` to this app's public HTTPS STK callback address and set `MPESA_C2B_CALLBACK_TOKEN` to a private random secret.
 2. Save the correct shortcode, Daraja credentials, and sandbox/production environment in M-Pesa settings.
-3. Select **Register C2B URLs with Safaricom** only when registering for the first time. Sandbox registration uses Daraja's C2B test shortcode `600984`, which is different from the STK test shortcode. Production registration uses the saved Store / Head Office business shortcode, including for a Till account; do not use the customer-facing Till number as the registration shortcode. Production URLs are normally registered once. If Safaricom reports that URLs are already registered, do not keep retrying; ask Safaricom to verify the current URLs or reset them before changing registration. The validation fallback is **Completed**; the app validates the shortcode and amount, then records successful transactions through the confirmation callback.
+3. Select **Register C2B URLs with Safaricom** only when registering for the first time. Sandbox registration uses Daraja's C2B test shortcode `600984` unless the optional sandbox override is set in M-Pesa settings. Production registration uses the saved Store / Head Office business shortcode, including for a Till account; do not use the customer-facing Till number as the registration shortcode. Production uses `/mpesa/c2b/v2/registerurl`; Sandbox tries `/mpesa/c2b/v1/registerurl` and falls back to v2 only when v1 is unavailable. New callback URLs put the HMAC token in the URL path, not a query string. Production URLs are normally registered once. If Safaricom reports that URLs are already registered, do not keep retrying; ask Safaricom to verify the current URLs or reset them before changing registration. The validation fallback is **Completed**; the app validates the shortcode and positive amount, then records successful transactions through the confirmation callback.
 4. Use the Daraja C2B simulator for sandbox tests. For production, Safaricom must enable C2B for the business shortcode. Received confirmations are stored in MongoDB and appear in the POS payment history.
 
 Safaricom may reject another registration if URLs are already attached to the shortcode. Contact Safaricom to remove an existing registration before changing registered URLs. For an in-store sale already paid by C2B, staff can enter the payer phone to use the newest unused matching payment or enter an exact receipt code to redeem a specific payment once. The POS also lists received C2B payments, including their redemption status.
 
 C2B payments are stored in the dedicated `c2bPayments` collection; STK payments remain in `mpesaPayments`. Before deploying this collection change, run `npm run migrate:c2b` with the production MongoDB connection configured. The migration is safe to rerun and copies existing C2B records, including redemption status, while retaining the original records as a rollback copy.
+
+### C2B callback verification checklist
+
+1. Run `npm test` and the project checks before deployment. Tests cover path-token authentication, sandbox v1/v2 fallback, masked or hashed `MSISDN`, idempotent callback retries, phone and receipt lookup, amount matching, and one-time redemption.
+2. In Sandbox, register the URLs and submit a Daraja C2B test payment. Confirm the request reaches `/api/c2b/validation/:token` and `/api/c2b/confirmation/:token`.
+3. For a local mock confirmation, use an isolated test MongoDB and POST this payload to `/api/c2b/confirmation/:token` using the matching test callback token:
+
+   ```json
+   {
+     "TransactionType": "Pay Bill",
+     "TransID": "MOCKC2B001",
+     "TransTime": "20261210123000",
+     "TransAmount": "500.00",
+     "BusinessShortCode": "600984",
+     "BillRefNumber": "LOCAL-TEST",
+     "MSISDN": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "FirstName": "Test",
+     "MiddleName": "",
+     "LastName": "Payer"
+   }
+   ```
+
+   The test `MSISDN` above is 64 hexadecimal characters. Never send a mock payment to the live shop database.
+4. Check the `c2bPayments` collection for the uppercase receipt `_id`, amount, account reference, payer name, and `phoneHash`; `phone` should be `null` for the hashed value. A successful response means the record was persisted. MongoDB write failures are returned as failures rather than acknowledged as successful payments.
+5. In POS, select **Already paid by M-Pesa** and choose **Payer phone number** to match a normal phone-backed payment, then test **M-Pesa receipt code** with the mock receipt. Use a cart with the exact payment amount; verify a different amount returns 409 and a second redemption is blocked.
+6. Do not deploy the path-token registration change as if Production were already updated. The existing Production query-token URLs must remain available until Safaricom resets the registration and the new path URLs are registered. Legacy query-token callback routes remain enabled during that transition.
 
 The settings page is available to the bootstrap administrator and the separate owner administrator. The bootstrap login configured with `ADMIN_EMAIL` and `ADMIN_PASSWORD` remains unchanged as a fallback.
 

@@ -1,3 +1,4 @@
+const crypto = require("node:crypto");
 const { getDb } = require("../db/db");
 const { normalizePhone, normalizeReceipt } = require("./paymentStore");
 
@@ -12,6 +13,28 @@ function getAmountFilter(amount){
     };
 }
 
+function getPhoneHash(phone){
+    return crypto.createHash("sha256").update(phone).digest("hex");
+}
+
+function getPhoneFilter(phone){
+    return {
+        $or: [
+            { phone },
+            { phoneHash: getPhoneHash(phone) }
+        ]
+    };
+}
+
+function getExpectedAmount(amount){
+    if (amount === undefined) return null;
+    const expectedAmount = Number(amount);
+    if (!Number.isFinite(expectedAmount) || expectedAmount <= 0){
+        throw new Error("A positive sale amount is required to match an M-Pesa payment.");
+    }
+    return expectedAmount;
+}
+
 async function getPaymentsCollection(){
     const db = await getDb();
     return db.collection(collectionName);
@@ -20,9 +43,18 @@ async function getPaymentsCollection(){
 async function recordPayment(payment){
     const receipt = normalizeReceipt(payment.receipt);
     const phone = normalizePhone(payment.phone);
+    const rawPhoneHash = String(payment.phoneHash || "").trim();
+    const phoneHash = rawPhoneHash
+        ? /^[a-f0-9]{64}$/i.test(rawPhoneHash)
+            ? rawPhoneHash.toLowerCase()
+            : null
+        : null;
     const amount = Number(payment.amount);
+    if (rawPhoneHash && !phoneHash){
+        throw new Error("C2B payment phone hash must be a 64-character hexadecimal SHA-256 value.");
+    }
     if (!/^[A-Z0-9]{6,20}$/.test(receipt)
-        || (!phone && payment.allowMissingPhone !== true)
+        || (!phone && !phoneHash && payment.allowMissingPhone !== true)
         || !Number.isFinite(amount)
         || amount <= 0){
         throw new Error("C2B payment is missing a valid receipt, payer phone, or amount.");
@@ -33,6 +65,7 @@ async function recordPayment(payment){
         _id: receipt,
         receipt,
         phone,
+        phoneHash,
         amount,
         source: "c2b",
         accountReference: String(payment.accountReference || "").slice(0, 100) || null,
@@ -54,14 +87,11 @@ async function findLatestUnredeemedC2bPayment(phone, amount){
     if (!normalizedPhone){
         throw new Error("A valid payer phone is required to find an M-Pesa payment.");
     }
-    const expectedAmount = amount === undefined ? null : Number(amount);
-    if (expectedAmount !== null && (!Number.isFinite(expectedAmount) || expectedAmount <= 0)){
-        throw new Error("A positive sale amount is required to match an M-Pesa payment.");
-    }
+    const expectedAmount = getExpectedAmount(amount);
 
     const collection = await getPaymentsCollection();
     const filter = {
-        phone: normalizedPhone,
+        ...getPhoneFilter(normalizedPhone),
         redeemedAt: null
     };
     if (expectedAmount !== null){
@@ -72,6 +102,52 @@ async function findLatestUnredeemedC2bPayment(phone, amount){
         .limit(1)
         .toArray();
     return payment || null;
+}
+
+async function findLatestC2bPaymentByPhone(phone){
+    const normalizedPhone = normalizePhone(phone);
+    if (!normalizedPhone){
+        throw new Error("A valid payer phone is required to find an M-Pesa payment.");
+    }
+    const [payment] = await (await getPaymentsCollection())
+        .find(getPhoneFilter(normalizedPhone))
+        .sort({ paidAt: -1, _id: -1 })
+        .limit(1)
+        .toArray();
+    return payment || null;
+}
+
+async function findUnredeemedC2bPayment({ receipt, phone, query, amount } = {}){
+    const expectedAmount = getExpectedAmount(amount);
+    const submittedReceipt = String(receipt || "").trim();
+    if (submittedReceipt){
+        const normalizedReceipt = normalizeReceipt(submittedReceipt);
+        if (!/^[A-Z0-9]{6,20}$/.test(normalizedReceipt)){
+            throw new Error("Enter a valid M-Pesa transaction code to find a C2B payment.");
+        }
+        const filter = { _id: normalizedReceipt, redeemedAt: null };
+        if (expectedAmount !== null) filter.amount = getAmountFilter(expectedAmount);
+        return (await getPaymentsCollection()).findOne(filter);
+    }
+
+    const submittedPhone = String(phone || "").trim();
+    const submittedQuery = String(query || "").trim();
+    const lookup = submittedPhone || submittedQuery;
+    if (!lookup){
+        throw new Error("Enter a payer phone number or M-Pesa transaction code to find a C2B payment.");
+    }
+    const normalizedPhone = normalizePhone(lookup);
+    if (normalizedPhone){
+        return findLatestUnredeemedC2bPayment(normalizedPhone, expectedAmount === null ? undefined : expectedAmount);
+    }
+
+    const normalizedReceipt = normalizeReceipt(lookup);
+    if (!/^[A-Z0-9]{6,20}$/.test(normalizedReceipt)){
+        throw new Error("Enter a valid Kenyan payer phone number or M-Pesa transaction code.");
+    }
+    const filter = { _id: normalizedReceipt, redeemedAt: null };
+    if (expectedAmount !== null) filter.amount = getAmountFilter(expectedAmount);
+    return (await getPaymentsCollection()).findOne(filter);
 }
 
 async function findC2bPaymentByReceipt(receipt){
@@ -94,7 +170,10 @@ async function listC2bPayments({ page = 1, phone, receipt } = {}){
         if (!normalizedPhone){
             throw new Error("A valid payer phone is required to search payments.");
         }
-        filter.phone = normalizedPhone;
+        filter.$or = [
+            { phone: normalizedPhone },
+            { phoneHash: getPhoneHash(normalizedPhone) }
+        ];
     }
     if (receipt){
         const normalizedReceipt = normalizeReceipt(receipt);
@@ -121,19 +200,24 @@ async function redeemPayment(receipt, phone, amount, orderId){
     const normalizedReceipt = normalizeReceipt(receipt);
     const normalizedPhone = normalizePhone(phone);
     const expectedAmount = Number(amount);
-    if (!normalizedPhone || !Number.isFinite(expectedAmount)){
+    const redeemedBy = String(orderId || "").trim();
+    if (!/^[A-Z0-9]{6,20}$/.test(normalizedReceipt)
+        || !normalizedPhone
+        || !Number.isFinite(expectedAmount)
+        || expectedAmount <= 0
+        || !redeemedBy){
         return null;
     }
     const collection = await getPaymentsCollection();
     const result = await collection.updateOne({
         _id: normalizedReceipt,
-        phone: normalizedPhone,
+        ...getPhoneFilter(normalizedPhone),
         amount: getAmountFilter(expectedAmount),
         redeemedAt: null
     }, {
         $set: {
             redeemedAt: new Date().toISOString(),
-            redeemedBy: String(orderId)
+            redeemedBy
         }
     });
     return result.matchedCount ? collection.findOne({ _id: normalizedReceipt }) : null;
@@ -142,9 +226,11 @@ async function redeemPayment(receipt, phone, amount, orderId){
 async function redeemPaymentByReceipt(receipt, amount, orderId){
     const normalizedReceipt = normalizeReceipt(receipt);
     const expectedAmount = Number(amount);
+    const redeemedBy = String(orderId || "").trim();
     if (!/^[A-Z0-9]{6,20}$/.test(normalizedReceipt)
         || !Number.isFinite(expectedAmount)
-        || expectedAmount <= 0){
+        || expectedAmount <= 0
+        || !redeemedBy){
         throw new Error("A valid M-Pesa transaction code and positive sale amount are required to redeem a C2B payment.");
     }
     const collection = await getPaymentsCollection();
@@ -155,7 +241,7 @@ async function redeemPaymentByReceipt(receipt, amount, orderId){
     }, {
         $set: {
             redeemedAt: new Date().toISOString(),
-            redeemedBy: String(orderId)
+            redeemedBy
         }
     });
     return result.matchedCount ? collection.findOne({ _id: normalizedReceipt }) : null;
@@ -173,7 +259,9 @@ async function releasePayment(receipt, orderId){
 
 module.exports = {
     findC2bPaymentByReceipt,
+    findLatestC2bPaymentByPhone,
     findLatestUnredeemedC2bPayment,
+    findUnredeemedC2bPayment,
     listC2bPayments,
     recordPayment,
     redeemPayment,

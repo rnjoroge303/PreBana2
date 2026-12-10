@@ -1,4 +1,5 @@
 const assert = require("node:assert/strict");
+const crypto = require("node:crypto");
 const test = require("node:test");
 const { createFakeMongo } = require("../test-support/fakeMongo");
 
@@ -102,6 +103,10 @@ test("C2B payments can be located and redeemed once by receipt without a phone",
         const payment = await store.findC2bPaymentByReceipt("c2blookup01");
         assert.equal(payment.receipt, "C2BLOOKUP01");
         assert.equal(payment.phone, null);
+        assert.equal((await store.findUnredeemedC2bPayment({
+            query: "c2blookup01",
+            amount: 125
+        })).receipt, "C2BLOOKUP01");
         assert.equal(await store.redeemPaymentByReceipt(payment.receipt, 126, "sale-wrong-amount"), null);
         assert.equal((await store.findC2bPaymentByReceipt(payment.receipt)).redeemedAt, null);
         const redeemedPayment = await store.redeemPaymentByReceipt(payment.receipt, 125, "sale-1");
@@ -110,6 +115,53 @@ test("C2B payments can be located and redeemed once by receipt without a phone",
         await store.releasePayment(payment.receipt, "sale-1");
         assert.equal((await store.findC2bPaymentByReceipt(payment.receipt)).redeemedAt, null);
         assert.ok(await store.redeemPaymentByReceipt(payment.receipt, 125, "sale-2"));
+    } finally{
+        dependencies.restore();
+    }
+});
+
+test("C2B phone lookup matches a stored MSISDN hash and duplicate callbacks preserve redemption", async () => {
+    const dependencies = installPaymentStores();
+    try{
+        const { c2bPaymentStore: store } = dependencies;
+        const phoneHash = crypto.createHash("sha256").update("254712345678").digest("hex");
+        const payment = await store.recordPayment({
+            receipt: "C2BHASHLOOK1",
+            phone: null,
+            phoneHash,
+            amount: 250,
+            allowMissingPhone: true
+        });
+        assert.equal(payment.phoneHash, phoneHash);
+
+        const found = await store.findUnredeemedC2bPayment({
+            query: "0712345678",
+            amount: 250
+        });
+        assert.equal(found.receipt, "C2BHASHLOOK1");
+        assert.equal((await store.redeemPayment(
+            found.receipt,
+            "0712345678",
+            250,
+            "sale-hash"
+        )).redeemedBy, "sale-hash");
+        assert.equal(
+            (await store.findLatestC2bPaymentByPhone("0712345678")).redeemedBy,
+            "sale-hash"
+        );
+
+        await store.recordPayment({
+            receipt: "C2BHASHLOOK1",
+            phone: null,
+            phoneHash: "cd".repeat(32),
+            amount: 500,
+            allowMissingPhone: true
+        });
+        const duplicate = await store.findC2bPaymentByReceipt("C2BHASHLOOK1");
+        assert.equal(duplicate.amount, 250);
+        assert.equal(duplicate.phoneHash, phoneHash);
+        assert.equal(duplicate.redeemedBy, "sale-hash");
+        assert.ok(duplicate.redeemedAt);
     } finally{
         dependencies.restore();
     }

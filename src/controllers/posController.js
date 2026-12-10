@@ -59,6 +59,32 @@ function createSaleOrder(req, saleItems, paymentMethod, phoneNumber){
     };
 }
 
+function getManualC2bLookup(body){
+    const explicitReceipt = String(body?.c2bReceipt || "").trim();
+    const submittedLookup = String(
+        body?.paymentPhone || body?.paymentLookup || ""
+    ).trim();
+    if (explicitReceipt){
+        const receipt = paymentStore.normalizeReceipt(explicitReceipt);
+        if (!/^[A-Z0-9]{6,20}$/.test(receipt)){
+            throw new Error("Enter a valid M-Pesa receipt code.");
+        }
+        return { receipt, phone: "" };
+    }
+    if (!submittedLookup){
+        throw new Error("Enter a payer phone number or M-Pesa receipt code.");
+    }
+    try{
+        return { receipt: "", phone: formatPhoneNumber(submittedLookup) };
+    } catch{
+        const receipt = paymentStore.normalizeReceipt(submittedLookup);
+        if (!/^[A-Z0-9]{6,20}$/.test(receipt)){
+            throw new Error("Enter a valid Safaricom phone number or M-Pesa receipt code.");
+        }
+        return { receipt, phone: "" };
+    }
+}
+
 async function createSale(req, res, next){
     try{
         const method = String(req.body?.paymentMethod || "").trim().toLowerCase();
@@ -80,24 +106,20 @@ async function createSale(req, res, next){
 
         let phoneNumber = "";
         let c2bReceipt = "";
-        if (method === "mpesa" || method === "mpesa_manual"){
-            const submittedPhone = String(
-                method === "mpesa_manual"
-                    ? req.body?.paymentPhone || ""
-                    : req.body?.paymentPhone || customerPhone
-            ).trim();
+        if (method === "mpesa"){
+            const submittedPhone = String(req.body?.paymentPhone || customerPhone).trim();
             try{
                 phoneNumber = formatPhoneNumber(submittedPhone);
             } catch(error){
-                if (method !== "mpesa_manual"){
-                    return res.status(400).json({ error: error.message });
-                }
-                c2bReceipt = paymentStore.normalizeReceipt(submittedPhone);
-                if (!/^[A-Z0-9]{6,20}$/.test(c2bReceipt)){
-                    return res.status(400).json({
-                        error: "Enter a valid Safaricom phone number or M-Pesa receipt code."
-                    });
-                }
+                return res.status(400).json({ error: error.message });
+            }
+        } else if (method === "mpesa_manual"){
+            try{
+                const lookup = getManualC2bLookup(req.body);
+                c2bReceipt = lookup.receipt;
+                phoneNumber = lookup.phone;
+            } catch(error){
+                return res.status(400).json({ error: error.message });
             }
         }
 
@@ -110,10 +132,24 @@ async function createSale(req, res, next){
         if (method === "cash" || method === "mpesa_manual"){
             let payment = null;
             if (method === "mpesa_manual"){
-                payment = c2bReceipt
-                    ? await c2bPaymentStore.findC2bPaymentByReceipt(c2bReceipt)
-                    : await c2bPaymentStore.findLatestUnredeemedC2bPayment(phoneNumber, order.total);
+                payment = await c2bPaymentStore.findUnredeemedC2bPayment({
+                    receipt: c2bReceipt || undefined,
+                    phone: phoneNumber || undefined,
+                    amount: order.total
+                });
                 if (!payment){
+                    const candidate = c2bReceipt
+                        ? await c2bPaymentStore.findC2bPaymentByReceipt(c2bReceipt)
+                        : await c2bPaymentStore.findLatestC2bPaymentByPhone(phoneNumber);
+                    if (candidate?.redeemedAt){
+                        return res.status(409).json({ error: "This M-Pesa payment has already been redeemed." });
+                    }
+                    if (candidate
+                        && Math.round(Number(candidate.amount) * 100) !== Math.round(Number(order.total) * 100)){
+                        return res.status(409).json({
+                            error: `The recorded payment amount (${Number(candidate.amount).toLocaleString("en-KE")}) does not match this sale total (${Number(order.total).toLocaleString("en-KE")}).`
+                        });
+                    }
                     return res.status(404).json({
                         error: c2bReceipt
                             ? "No Paybill/Till payment was found for that M-Pesa receipt code."
@@ -162,7 +198,9 @@ async function createSale(req, res, next){
                         );
                     if (!redeemedPayment){
                         await productController.restoreStockForOrder(order.id, items);
-                        return res.status(409).json({ error: "This payment is no longer available or does not match the sale." });
+                        return res.status(409).json({
+                            error: `This payment is no longer available or its recorded amount (${Number(payment.amount).toLocaleString("en-KE")}) does not match the final sale total (${Number(order.total).toLocaleString("en-KE")}).`
+                        });
                     }
                     paymentRedeemed = true;
                 }
@@ -253,24 +291,26 @@ async function createSale(req, res, next){
 
 async function redeemMpesaPayment(req, res, next){
     try{
-        const lookup = String(req.body?.paymentLookup ?? req.body?.paymentPhone ?? "").trim();
-        let phone = null;
-        let receipt = null;
+        let lookup;
         try{
-            phone = formatPhoneNumber(lookup);
-        } catch{
-            receipt = paymentStore.normalizeReceipt(lookup);
-            if (!/^[A-Z0-9]{6,20}$/.test(receipt)){
-                return res.status(400).json({ error: "Enter a valid payer phone number or M-Pesa receipt code." });
-            }
+            lookup = getManualC2bLookup(req.body);
+        } catch(error){
+            return res.status(400).json({ error: error.message });
         }
 
-        const payment = phone
-            ? await c2bPaymentStore.findLatestUnredeemedC2bPayment(phone)
-            : await c2bPaymentStore.findC2bPaymentByReceipt(receipt);
+        const payment = await c2bPaymentStore.findUnredeemedC2bPayment({
+            receipt: lookup.receipt || undefined,
+            phone: lookup.phone || undefined
+        });
         if (!payment){
+            const candidate = lookup.receipt
+                ? await c2bPaymentStore.findC2bPaymentByReceipt(lookup.receipt)
+                : await c2bPaymentStore.findLatestC2bPaymentByPhone(lookup.phone);
+            if (candidate?.redeemedAt){
+                return res.status(409).json({ error: "This M-Pesa payment has already been redeemed." });
+            }
             return res.status(404).json({
-                error: phone
+                error: lookup.phone
                     ? "No unused Paybill/Till payment was found for this phone. Try entering the M-Pesa receipt code instead."
                     : "No Paybill/Till payment was found for that M-Pesa receipt code."
             });
@@ -278,13 +318,13 @@ async function redeemMpesaPayment(req, res, next){
         if (payment.redeemedAt){
             return res.status(409).json({ error: "This M-Pesa payment has already been redeemed." });
         }
-        receipt = payment.receipt;
+        const receipt = payment.receipt;
 
         const orderId = createSaleId();
-        const redeemedPayment = phone
+        const redeemedPayment = lookup.phone
             ? await c2bPaymentStore.redeemPayment(
                 receipt,
-                phone,
+                lookup.phone,
                 Number(payment.amount),
                 orderId
             )
@@ -297,7 +337,7 @@ async function redeemMpesaPayment(req, res, next){
             return res.status(409).json({ error: "This M-Pesa payment has already been redeemed." });
         }
         const now = new Date().toISOString();
-        const payerPhone = payment.phone || phone || "";
+        const payerPhone = payment.phone || lookup.phone || "";
         const order = {
             id: orderId,
             customer: {

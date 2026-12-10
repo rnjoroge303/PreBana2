@@ -42,6 +42,7 @@ test("owner M-Pesa settings encrypt secrets and activate the configured Paybill"
             accountType: "till",
             environment: "sandbox",
             shortCode: "",
+            c2bSandboxShortCode: "",
             tillNumber: "",
             credentialsConfigured: false,
             source: "unconfigured"
@@ -55,6 +56,7 @@ test("owner M-Pesa settings encrypt secrets and activate the configured Paybill"
                 accountType: "paybill",
                 environment: "production",
                 shortCode: "123456",
+                c2bSandboxShortCode: "600999",
                 tillNumber: "",
                 consumerKey: "",
                 consumerSecret: "",
@@ -67,6 +69,7 @@ test("owner M-Pesa settings encrypt secrets and activate the configured Paybill"
             accountType: "paybill",
             environment: "production",
             shortCode: "123456",
+            c2bSandboxShortCode: "600999",
             tillNumber: "",
             consumerKey: "merchant-consumer-key",
             consumerSecret: "merchant-consumer-secret",
@@ -77,6 +80,7 @@ test("owner M-Pesa settings encrypt secrets and activate the configured Paybill"
             accountType: "paybill",
             environment: "production",
             shortCode: "123456",
+            c2bSandboxShortCode: "600999",
             tillNumber: "",
             credentialsConfigured: true,
             source: "database"
@@ -86,6 +90,7 @@ test("owner M-Pesa settings encrypt secrets and activate the configured Paybill"
         assert.equal(savedDocument.updatedBy, "owner-1");
         assert.equal((await dependencies.store.getActiveConfig()).accountType, "paybill");
         assert.equal((await dependencies.store.getActiveConfig()).consumerSecret, "merchant-consumer-secret");
+        assert.equal((await dependencies.store.getActiveConfig()).c2bSandboxShortCode, "600999");
 
         await assert.rejects(
             dependencies.store.updateSettings({

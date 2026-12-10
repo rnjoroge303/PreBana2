@@ -40,6 +40,7 @@ function getUnconfiguredConfig(){
         accountType: "till",
         environment: "sandbox",
         shortCode: "",
+        c2bSandboxShortCode: "",
         tillNumber: "",
         consumerKey: "",
         consumerSecret: "",
@@ -57,6 +58,7 @@ async function getActiveConfig(){
         accountType: document.accountType,
         environment: document.environment,
         shortCode: document.shortCode,
+        c2bSandboxShortCode: document.c2bSandboxShortCode || "",
         tillNumber: document.tillNumber || "",
         consumerKey: decryptSecret(document.secrets?.consumerKey, key),
         consumerSecret: decryptSecret(document.secrets?.consumerSecret, key),
@@ -72,6 +74,7 @@ async function getPublicSettings(){
             accountType: document.accountType,
             environment: document.environment,
             shortCode: document.shortCode,
+            c2bSandboxShortCode: document.c2bSandboxShortCode || "",
             tillNumber: document.tillNumber || "",
             credentialsConfigured: secretFields.every((field) => Boolean(document.secrets?.[field])),
             source: "database"
@@ -82,6 +85,7 @@ async function getPublicSettings(){
         accountType: config.accountType,
         environment: config.environment,
         shortCode: config.shortCode,
+        c2bSandboxShortCode: config.c2bSandboxShortCode,
         tillNumber: config.tillNumber,
         credentialsConfigured: false,
         source: "unconfigured"
@@ -92,6 +96,7 @@ async function updateSettings(input, updatedBy){
     const accountType = String(input?.accountType || "").trim().toLowerCase();
     const environment = String(input?.environment || "").trim().toLowerCase();
     const shortCode = String(input?.shortCode || "").trim();
+    const c2bSandboxShortCode = String(input?.c2bSandboxShortCode || "").trim();
     const tillNumber = String(input?.tillNumber || "").trim();
     if (!["till", "paybill"].includes(accountType)){
         throw new Error("Choose Till / Buy Goods or Paybill.");
@@ -101,6 +106,9 @@ async function updateSettings(input, updatedBy){
     }
     if (!/^\d{5,12}$/.test(shortCode)){
         throw new Error("Enter a valid numeric M-Pesa shortcode.");
+    }
+    if (c2bSandboxShortCode && !/^\d{5,12}$/.test(c2bSandboxShortCode)){
+        throw new Error("Enter a valid numeric sandbox C2B shortcode or leave it blank.");
     }
     if (accountType === "till" && !/^\d{5,12}$/.test(tillNumber)){
         throw new Error("Enter the numeric Till number.");
@@ -135,6 +143,7 @@ async function updateSettings(input, updatedBy){
         accountType,
         environment,
         shortCode,
+        c2bSandboxShortCode,
         tillNumber: accountType === "till" ? tillNumber : "",
         secrets,
         updatedAt: new Date().toISOString(),

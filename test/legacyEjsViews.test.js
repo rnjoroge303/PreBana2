@@ -37,6 +37,8 @@ test("admin M-Pesa settings UI supports Till and Paybill without rendering saved
     assert.match(html, /MPESA_C2B_CALLBACK_TOKEN/);
     assert.match(html, /Validation fallback is set to Completed/i);
     assert.match(html, /Store \/ Head Office shortcode/i);
+    assert.match(html, /name="c2bSandboxShortCode"/);
+    assert.match(html, /New registrations use path-token callback URLs/i);
     assert.match(html, /Production URL registration is normally one-time/i);
     assert.match(html, /do not keep retrying/i);
     assert.match(html, /tillInput\.disabled = !isTill;\s*if \(!isTill\) tillInput\.value = "";/);
@@ -112,7 +114,9 @@ test("POS payment verification accepts either payer phone or receipt code", asyn
 
     assert.match(html, /Payer phone number or M-Pesa receipt code/);
     assert.match(html, /name="paymentLookup" type="text"/);
-    assert.match(html, /M-Pesa phone or receipt code/);
+    assert.match(html, /name="c2bLookupType" id="posC2bLookupType"/);
+    assert.match(html, /name="paymentPhone" id="posPaymentPhone"/);
+    assert.match(html, /name="c2bReceipt" id="posC2bReceipt"/);
     assert.match(html, /receipt code also works when the payer phone is unavailable/i);
 });
 

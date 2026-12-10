@@ -11,6 +11,10 @@
         const methodSelect = document.getElementById("posPaymentMethod");
         const phoneField = document.getElementById("posMpesaPhoneField");
         const phoneInput = document.getElementById("posPaymentPhone");
+        const c2bLookupTypeField = document.getElementById("posC2bLookupTypeField");
+        const c2bLookupType = document.getElementById("posC2bLookupType");
+        const c2bReceiptField = document.getElementById("posC2bReceiptField");
+        const c2bReceiptInput = document.getElementById("posC2bReceipt");
         const feedback = document.getElementById("posFeedback");
         const submitButton = document.getElementById("posSubmit");
         const paymentHint = document.getElementById("posPaymentHint");
@@ -88,15 +92,23 @@
         function setPaymentMethod(){
             const isMpesa = methodSelect.value === "mpesa";
             const isManualPayment = methodSelect.value === "mpesa_manual";
-            phoneField.hidden = !isMpesa && !isManualPayment;
-            phoneInput.required = isMpesa || isManualPayment;
-            phoneInput.placeholder = isManualPayment
-                ? "07XX XXX XXX or M-Pesa receipt code"
-                : "07XX XXX XXX";
+            const usePhoneLookup = isMpesa || (isManualPayment && c2bLookupType.value === "phone");
+            const useReceiptLookup = isManualPayment && c2bLookupType.value === "receipt";
+            c2bLookupTypeField.hidden = !isManualPayment;
+            c2bLookupType.disabled = !isManualPayment;
+            phoneField.hidden = !usePhoneLookup;
+            phoneInput.disabled = !usePhoneLookup;
+            phoneInput.required = usePhoneLookup;
+            phoneInput.placeholder = "0712345678";
+            c2bReceiptField.hidden = !useReceiptLookup;
+            c2bReceiptInput.disabled = !useReceiptLookup;
+            c2bReceiptInput.required = useReceiptLookup;
             paymentHint.textContent = isMpesa
                 ? "An STK prompt will be sent to this phone. The sale is confirmed after payment is received."
                 : isManualPayment
-                    ? "Enter the payer phone for the newest matching payment, or the receipt code for an exact match. The payment must match the sale total and can only be used once."
+                    ? useReceiptLookup
+                        ? "Enter the M-Pesa receipt code for an exact match. The payment must match the sale total and can only be used once."
+                        : "Enter the payer phone to find the newest unused payment matching the sale total. If Safaricom masked the phone, switch to receipt code."
                     : "Cash sales are recorded as paid immediately.";
             submitButton.textContent = isMpesa
                 ? "Send M-Pesa prompt"
@@ -147,6 +159,10 @@
         });
 
         methodSelect.addEventListener("change", setPaymentMethod);
+        c2bLookupType.addEventListener("change", setPaymentMethod);
+        c2bReceiptInput.addEventListener("input", () => {
+            c2bReceiptInput.value = c2bReceiptInput.value.toUpperCase();
+        });
         setPaymentMethod();
         renderCart();
 
@@ -157,7 +173,9 @@
             feedback.textContent = methodSelect.value === "mpesa"
                 ? "Sending M-Pesa prompt..."
                 : methodSelect.value === "mpesa_manual"
-                    ? "Checking the phone or receipt against received payments..."
+                    ? c2bLookupType.value === "receipt"
+                        ? "Checking the receipt code against received payments..."
+                        : "Checking the payer phone against received payments..."
                     : "Saving cash sale...";
             feedback.classList.remove("formFeedbackError");
             try{

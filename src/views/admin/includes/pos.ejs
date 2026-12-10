@@ -50,8 +50,17 @@
                     <option value="mpesa_manual">Already paid by M-Pesa</option>
                 </select>
             </label>
-            <label class="posField" id="posMpesaPhoneField" hidden>M-Pesa phone or receipt code
-                <input name="paymentPhone" id="posPaymentPhone" type="text" maxlength="100" placeholder="07XX XXX XXX" autocomplete="off">
+            <label class="posField" id="posC2bLookupTypeField" hidden>Find payment by
+                <select name="c2bLookupType" id="posC2bLookupType">
+                    <option value="phone">Payer phone number</option>
+                    <option value="receipt">M-Pesa receipt code</option>
+                </select>
+            </label>
+            <label class="posField" id="posMpesaPhoneField" hidden>Payer phone number
+                <input name="paymentPhone" id="posPaymentPhone" type="tel" maxlength="24" placeholder="0712345678" autocomplete="off">
+            </label>
+            <label class="posField" id="posC2bReceiptField" hidden>M-Pesa receipt code
+                <input name="c2bReceipt" id="posC2bReceipt" type="text" maxlength="20" placeholder="e.g. SL84K92M1P" autocomplete="off" autocapitalize="characters">
             </label>
             <p class="posPaymentHint" id="posPaymentHint">Cash sales are recorded as paid immediately.</p>
             <button class="primaryAction posSubmit" id="posSubmit" type="submit">Complete cash sale</button>
