@@ -40,7 +40,9 @@ function hasValidC2BCallbackToken(req){
 }
 
 async function handleMpesaC2BValidation(req, res){
+    console.info('[M-Pesa C2B] Validation callback received.');
     if (!hasValidC2BCallbackToken(req)){
+        console.warn('[M-Pesa C2B] Validation rejected: callback token mismatch.');
         return res.status(403).json({ ResultCode: 'C2B00016', ResultDesc: 'Rejected' });
     }
     try{
@@ -49,14 +51,22 @@ async function handleMpesaC2BValidation(req, res){
         const registeredShortCode = getC2BShortCode(config);
         const shortCode = String(transaction?.BusinessShortCode || '').trim();
         if (!/^\d{5,12}$/.test(shortCode) || shortCode !== registeredShortCode){
+            console.warn('[M-Pesa C2B] Validation rejected: business shortcode mismatch.');
             return res.status(200).json({ ResultCode: 'C2B00015', ResultDesc: 'Rejected' });
         }
         const amount = Number(transaction?.TransAmount);
         if (!Number.isFinite(amount) || amount <= 0 || !Number.isInteger(amount)){
+            console.warn('[M-Pesa C2B] Validation rejected: invalid transaction amount.');
             return res.status(200).json({ ResultCode: 'C2B00013', ResultDesc: 'Rejected' });
         }
         return res.status(200).json({ ResultCode: '0', ResultDesc: 'Accepted' });
-    } catch{
+    } catch(error){
+        console.error('[M-Pesa C2B] Validation failed.', {
+            errorName: error instanceof Error ? error.name : 'UnknownError',
+            errorCode: error && typeof error === 'object' && error.code !== undefined
+                ? String(error.code)
+                : undefined
+        });
         return res.status(500).json({ ResultCode: 'C2B00016', ResultDesc: 'Could not validate payment.' });
     }
 }
@@ -130,9 +140,9 @@ async function handleMpesaC2BConfirmation(req, res){
     const transaction = req.body;
     const receipt = String(transaction?.TransID || '').trim();
     const amount = Number(transaction?.TransAmount);
-    const phone = transaction?.MSISDN;
-    if (!receipt || !phone || !Number.isFinite(amount) || amount <= 0){
-        console.warn('[M-Pesa C2B] Confirmation acknowledged without persistence: required transaction fields are missing.');
+    const phone = paymentStore.normalizePhone(transaction?.MSISDN);
+    if (!receipt || !Number.isFinite(amount) || amount <= 0){
+        console.warn('[M-Pesa C2B] Confirmation rejected: receipt or amount is missing or invalid.');
         return acknowledge(res);
     }
     try{
@@ -143,11 +153,15 @@ async function handleMpesaC2BConfirmation(req, res){
             console.warn('[M-Pesa C2B] Confirmation rejected: business shortcode mismatch.');
             return res.status(403).json({ ResultCode: 1, ResultDesc: 'Business shortcode mismatch.' });
         }
+        if (!phone){
+            console.warn('[M-Pesa C2B] Confirmation received without a usable payer phone; saving for history only.');
+        }
         await paymentStore.recordPayment({
             receipt,
             phone,
             amount,
             source: 'c2b',
+            allowMissingPhone: true,
             accountReference: transaction.BillRefNumber,
             payerName: [transaction.FirstName, transaction.MiddleName, transaction.LastName]
                 .filter((name) => typeof name === 'string' && name.trim()).join(' '),

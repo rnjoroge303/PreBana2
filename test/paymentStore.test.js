@@ -53,6 +53,37 @@ test("M-Pesa payments are normalized, matched, and redeemed only once", async ()
         dependencies.restore();
     }
 });
+
+test("C2B history can retain a payment without a usable phone but cannot match it by phone", async () => {
+    const dependencies = installPaymentStore();
+    try{
+        const { store } = dependencies;
+        const payment = await store.recordPayment({
+            receipt: "C2BPHONELESS1",
+            phone: null,
+            amount: 125,
+            source: "c2b",
+            allowMissingPhone: true
+        });
+
+        assert.equal(payment.phone, null);
+        assert.equal((await store.listC2bPayments({ receipt: payment.receipt })).payments.length, 1);
+        assert.equal(await store.findLatestUnredeemedC2bPayment("0712345678", 125), null);
+        await assert.rejects(
+            store.recordPayment({
+                receipt: "STKPHONELESS1",
+                phone: null,
+                amount: 125,
+                source: "stk",
+                allowMissingPhone: true
+            }),
+            /valid receipt, payer phone, or amount/
+        );
+    } finally{
+        dependencies.restore();
+    }
+});
+
 test("phone lookup selects the newest unredeemed C2B payment matching sale cents", async () => {
     const dependencies = installPaymentStore();
     try{

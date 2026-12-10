@@ -29,6 +29,12 @@ function installCallbackDependencies(){
         filename: paymentPath,
         loaded: true,
         exports: {
+            normalizePhone(value){
+                let digits = String(value || "").replace(/\D/g, "");
+                if (digits.startsWith("0")) digits = `254${digits.slice(1)}`;
+                if (digits.startsWith("7") || digits.startsWith("1")) digits = `254${digits}`;
+                return /^254[17]\d{8}$/.test(digits) ? digits : null;
+            },
             async recordPayment(payment){
                 recordedPayments.push(payment);
                 return payment;
@@ -132,7 +138,36 @@ test("C2B callback requires its configured token and persists valid payments", a
         assert.equal(dependencies.recordedPayments[0].source, "c2b");
         assert.equal(dependencies.recordedPayments[0].receipt, "C2B12345");
         assert.equal(dependencies.recordedPayments[0].amount, 500);
+        assert.equal(dependencies.recordedPayments[0].phone, "254712345678");
+        assert.equal(dependencies.recordedPayments[0].allowMissingPhone, true);
         assert.equal(dependencies.recordedPayments[0].accountReference, "TILL-1");
+    } finally{
+        if (previousToken === undefined) delete process.env.MPESA_C2B_CALLBACK_TOKEN;
+        else process.env.MPESA_C2B_CALLBACK_TOKEN = previousToken;
+        dependencies.restore();
+    }
+});
+
+test("C2B confirmation persists payment history when its phone is unavailable", async () => {
+    const dependencies = installCallbackDependencies();
+    const previousToken = process.env.MPESA_C2B_CALLBACK_TOKEN;
+    process.env.MPESA_C2B_CALLBACK_TOKEN = "test-c2b-token";
+    try{
+        const accepted = response();
+        await dependencies.controller.handleMpesaC2BConfirmation({
+            query: { token: getC2BCallbackToken() },
+            body: {
+                TransID: "C2B12346",
+                TransAmount: "500",
+                MSISDN: "2547******78",
+                BusinessShortCode: "600984"
+            }
+        }, accepted);
+
+        assert.equal(accepted.statusCode, 200);
+        assert.equal(dependencies.recordedPayments[0].receipt, "C2B12346");
+        assert.equal(dependencies.recordedPayments[0].phone, null);
+        assert.equal(dependencies.recordedPayments[0].allowMissingPhone, true);
     } finally{
         if (previousToken === undefined) delete process.env.MPESA_C2B_CALLBACK_TOKEN;
         else process.env.MPESA_C2B_CALLBACK_TOKEN = previousToken;

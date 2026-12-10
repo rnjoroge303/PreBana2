@@ -34,6 +34,8 @@ At the point of sale, choose the option for an already-paid M-Pesa transaction a
 
 This lookup only finds payments that have reached the shop's payment records. For payments made directly in the customer's M-Pesa app, Safaricom must first be set up to send the shop payment confirmations. If a transaction is not found, check the M-Pesa account or till statement and contact the person who maintains the shop before completing the sale. Do not rely on a screenshot alone.
 
+If a C2B confirmation does not contain a usable payer phone, the payment can still appear in received-payment history but cannot be matched or redeemed by phone. Verify that transaction with the M-Pesa account or till statement.
+
 ## Changing the shop's Till or Paybill
 
 The designated owner administrator can open **M-Pesa settings** in the administrator workspace and set the account used for future customer payment prompts.
