@@ -157,7 +157,7 @@
             feedback.textContent = methodSelect.value === "mpesa"
                 ? "Sending M-Pesa prompt..."
                 : methodSelect.value === "mpesa_manual"
-                    ? "Finding the newest matching Paybill/Till payment..."
+                    ? "Checking the phone or receipt against received payments..."
                     : "Saving cash sale...";
             feedback.classList.remove("formFeedbackError");
             try{

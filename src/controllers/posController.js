@@ -81,7 +81,11 @@ async function createSale(req, res, next){
         let phoneNumber = "";
         let c2bReceipt = "";
         if (method === "mpesa" || method === "mpesa_manual"){
-            const submittedPhone = String(req.body?.paymentPhone || customerPhone);
+            const submittedPhone = String(
+                method === "mpesa_manual"
+                    ? req.body?.paymentPhone || ""
+                    : req.body?.paymentPhone || customerPhone
+            ).trim();
             try{
                 phoneNumber = formatPhoneNumber(submittedPhone);
             } catch(error){

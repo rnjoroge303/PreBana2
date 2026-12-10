@@ -435,6 +435,33 @@ test("POS phone lookup suggests receipt code when no phone-and-amount match exis
     }
 });
 
+test("manual C2B lookup does not fall back to the separate customer phone field", async () => {
+    const dependencies = installPosDependencies();
+    dependencies.payments.set("C2BPHONE1", {
+        receipt: "C2BPHONE1",
+        phone: "254712345678",
+        amount: 250,
+        source: "c2b",
+        redeemedAt: null
+    });
+    try {
+        const controller = dependencies.loadController();
+        const response = createResponse();
+        await controller.createSale(request({
+            items: [{ productId: "PB-TEST-1", quantity: 1 }],
+            paymentMethod: "mpesa_manual",
+            paymentPhone: "",
+            customerPhone: "0712345678"
+        }), response, (error) => { throw error; });
+
+        assert.equal(response.statusCode, 400);
+        assert.match(response.body.error, /phone number or M-Pesa receipt code/);
+        assert.equal(dependencies.orders.length, 0);
+    } finally {
+        dependencies.restore();
+    }
+});
+
 test("POS redeems a C2B receipt only when it matches the cart total", async () => {
     const dependencies = installPosDependencies();
     dependencies.payments.set("C2BRECEIPT1", {
