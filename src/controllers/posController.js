@@ -113,7 +113,7 @@ async function createSale(req, res, next){
                     return res.status(404).json({
                         error: c2bReceipt
                             ? "No Paybill/Till payment was found for that M-Pesa receipt code."
-                            : "No unused Paybill/Till payment matches this phone and sale total."
+                            : "No unused Paybill/Till payment matches this phone and sale total. Try entering the M-Pesa receipt code instead."
                     });
                 }
                 if (payment.redeemedAt){
@@ -267,7 +267,7 @@ async function redeemMpesaPayment(req, res, next){
         if (!payment){
             return res.status(404).json({
                 error: phone
-                    ? "No unused Paybill/Till payment was found for this phone."
+                    ? "No unused Paybill/Till payment was found for this phone. Try entering the M-Pesa receipt code instead."
                     : "No Paybill/Till payment was found for that M-Pesa receipt code."
             });
         }

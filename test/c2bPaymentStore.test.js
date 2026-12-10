@@ -104,8 +104,12 @@ test("C2B payments can be located and redeemed once by receipt without a phone",
         assert.equal(payment.phone, null);
         assert.equal(await store.redeemPaymentByReceipt(payment.receipt, 126, "sale-wrong-amount"), null);
         assert.equal((await store.findC2bPaymentByReceipt(payment.receipt)).redeemedAt, null);
-        assert.ok(await store.redeemPaymentByReceipt(payment.receipt, 125, "sale-1"));
+        const redeemedPayment = await store.redeemPaymentByReceipt(payment.receipt, 125, "sale-1");
+        assert.equal(redeemedPayment.redeemedBy, "sale-1");
         assert.equal(await store.redeemPaymentByReceipt(payment.receipt, 125, "sale-2"), null);
+        await store.releasePayment(payment.receipt, "sale-1");
+        assert.equal((await store.findC2bPaymentByReceipt(payment.receipt)).redeemedAt, null);
+        assert.ok(await store.redeemPaymentByReceipt(payment.receipt, 125, "sale-2"));
     } finally{
         dependencies.restore();
     }

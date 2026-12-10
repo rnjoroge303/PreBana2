@@ -417,6 +417,24 @@ test("POS picks the newest unredeemed C2B payment matching phone and sale total"
     }
 });
 
+test("POS phone lookup suggests receipt code when no phone-and-amount match exists", async () => {
+    const dependencies = installPosDependencies();
+    try {
+        const controller = dependencies.loadController();
+        const response = createResponse();
+        await controller.createSale(request({
+            items: [{ productId: "PB-TEST-1", quantity: 1 }],
+            paymentMethod: "mpesa_manual",
+            paymentPhone: "0712345678"
+        }), response, (error) => { throw error; });
+
+        assert.equal(response.statusCode, 404);
+        assert.match(response.body.error, /M-Pesa receipt code instead/);
+    } finally {
+        dependencies.restore();
+    }
+});
+
 test("POS redeems a C2B receipt only when it matches the cart total", async () => {
     const dependencies = installPosDependencies();
     dependencies.payments.set("C2BRECEIPT1", {
