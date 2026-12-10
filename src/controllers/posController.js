@@ -79,12 +79,21 @@ async function createSale(req, res, next){
         }
 
         let phoneNumber = "";
+        let c2bReceipt = "";
         if (method === "mpesa" || method === "mpesa_manual"){
             const submittedPhone = String(req.body?.paymentPhone || customerPhone);
             try{
                 phoneNumber = formatPhoneNumber(submittedPhone);
             } catch(error){
-                return res.status(400).json({ error: error.message });
+                if (method !== "mpesa_manual"){
+                    return res.status(400).json({ error: error.message });
+                }
+                c2bReceipt = paymentStore.normalizeReceipt(submittedPhone);
+                if (!/^[A-Z0-9]{6,20}$/.test(c2bReceipt)){
+                    return res.status(400).json({
+                        error: "Enter a valid Safaricom phone number or M-Pesa receipt code."
+                    });
+                }
             }
         }
 
@@ -97,11 +106,18 @@ async function createSale(req, res, next){
         if (method === "cash" || method === "mpesa_manual"){
             let payment = null;
             if (method === "mpesa_manual"){
-                payment = await c2bPaymentStore.findLatestUnredeemedC2bPayment(phoneNumber, order.total);
+                payment = c2bReceipt
+                    ? await c2bPaymentStore.findC2bPaymentByReceipt(c2bReceipt)
+                    : await c2bPaymentStore.findLatestUnredeemedC2bPayment(phoneNumber, order.total);
                 if (!payment){
                     return res.status(404).json({
-                        error: "No unused Paybill/Till payment matches this phone and sale total."
+                        error: c2bReceipt
+                            ? "No Paybill/Till payment was found for that M-Pesa receipt code."
+                            : "No unused Paybill/Till payment matches this phone and sale total."
                     });
+                }
+                if (payment.redeemedAt){
+                    return res.status(409).json({ error: "This M-Pesa payment has already been redeemed." });
                 }
                 if (Math.round(Number(payment.amount) * 100) !== Math.round(Number(order.total) * 100)){
                     return res.status(409).json({ error: `The recorded payment amount (${Number(payment.amount).toLocaleString("en-KE")}) does not match this sale total (${Number(order.total).toLocaleString("en-KE")}).` });
@@ -117,7 +133,7 @@ async function createSale(req, res, next){
                     source: payment.source,
                     completedAt: payment.paidAt
                 };
-                order.paymentPhone = payment.phone;
+                order.paymentPhone = payment.phone || phoneNumber || "";
             }
             const reserved = await productController.reserveStockForOrder(order.id, items);
             if (reserved.error){
@@ -128,12 +144,18 @@ async function createSale(req, res, next){
             let paymentRedeemed = false;
             try{
                 if (method === "mpesa_manual"){
-                    const redeemedPayment = await c2bPaymentStore.redeemPayment(
-                        payment.receipt,
-                        phoneNumber,
-                        order.total,
-                        order.id
-                    );
+                    const redeemedPayment = c2bReceipt
+                        ? await c2bPaymentStore.redeemPaymentByReceipt(
+                            payment.receipt,
+                            order.total,
+                            order.id
+                        )
+                        : await c2bPaymentStore.redeemPayment(
+                            payment.receipt,
+                            phoneNumber,
+                            order.total,
+                            order.id
+                        );
                     if (!redeemedPayment){
                         await productController.restoreStockForOrder(order.id, items);
                         return res.status(409).json({ error: "This payment is no longer available or does not match the sale." });
@@ -227,38 +249,60 @@ async function createSale(req, res, next){
 
 async function redeemMpesaPayment(req, res, next){
     try{
-        let phone;
+        const lookup = String(req.body?.paymentLookup ?? req.body?.paymentPhone ?? "").trim();
+        let phone = null;
+        let receipt = null;
         try{
-            phone = formatPhoneNumber(req.body?.paymentPhone);
-        } catch(error){
-            return res.status(400).json({ error: error.message });
+            phone = formatPhoneNumber(lookup);
+        } catch{
+            receipt = paymentStore.normalizeReceipt(lookup);
+            if (!/^[A-Z0-9]{6,20}$/.test(receipt)){
+                return res.status(400).json({ error: "Enter a valid payer phone number or M-Pesa receipt code." });
+            }
         }
-        const payment = await c2bPaymentStore.findLatestUnredeemedC2bPayment(phone);
+
+        const payment = phone
+            ? await c2bPaymentStore.findLatestUnredeemedC2bPayment(phone)
+            : await c2bPaymentStore.findC2bPaymentByReceipt(receipt);
         if (!payment){
-            return res.status(404).json({ error: "No unused Paybill/Till payment was found for this phone." });
+            return res.status(404).json({
+                error: phone
+                    ? "No unused Paybill/Till payment was found for this phone."
+                    : "No Paybill/Till payment was found for that M-Pesa receipt code."
+            });
         }
-        const receipt = payment.receipt;
+        if (payment.redeemedAt){
+            return res.status(409).json({ error: "This M-Pesa payment has already been redeemed." });
+        }
+        receipt = payment.receipt;
 
         const orderId = createSaleId();
-        const redeemedPayment = await c2bPaymentStore.redeemPayment(
-            receipt,
-            phone,
-            Number(payment.amount),
-            orderId
-        );
+        const redeemedPayment = phone
+            ? await c2bPaymentStore.redeemPayment(
+                receipt,
+                phone,
+                Number(payment.amount),
+                orderId
+            )
+            : await c2bPaymentStore.redeemPaymentByReceipt(
+                receipt,
+                Number(payment.amount),
+                orderId
+            );
         if (!redeemedPayment){
             return res.status(409).json({ error: "This M-Pesa payment has already been redeemed." });
         }
         const now = new Date().toISOString();
+        const payerPhone = payment.phone || phone || "";
         const order = {
             id: orderId,
             customer: {
                 name: payment.payerName || "M-Pesa payer",
                 email: null,
-                phone,
+                phone: payerPhone,
                 address: ""
             },
-            paymentPhone: phone,
+            paymentPhone: payerPhone,
             items: [{
                 name: "M-Pesa payment",
                 quantity: 1,
@@ -268,12 +312,12 @@ async function redeemMpesaPayment(req, res, next){
             total: Number(payment.amount),
             status: "processing",
             paymentStatus: "paid",
-            paymentMethod: payment.source === "stk" ? "M-Pesa STK payment" : "M-Pesa C2B payment",
+            paymentMethod: "M-Pesa C2B payment",
             paymentConfirmedAt: payment.paidAt,
             paymentReference: receipt,
             mpesa: {
                 receipt,
-                phone,
+                phone: payerPhone || null,
                 amount: Number(payment.amount),
                 source: payment.source,
                 completedAt: payment.paidAt

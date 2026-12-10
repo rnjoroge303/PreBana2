@@ -90,10 +90,13 @@
             const isManualPayment = methodSelect.value === "mpesa_manual";
             phoneField.hidden = !isMpesa && !isManualPayment;
             phoneInput.required = isMpesa || isManualPayment;
+            phoneInput.placeholder = isManualPayment
+                ? "07XX XXX XXX or M-Pesa receipt code"
+                : "07XX XXX XXX";
             paymentHint.textContent = isMpesa
                 ? "An STK prompt will be sent to this phone. The sale is confirmed after payment is received."
                 : isManualPayment
-                    ? "The newest unused Paybill/Till payment for this phone that matches the sale total will be used."
+                    ? "Enter the payer phone for the newest matching payment, or the receipt code for an exact match. The payment must match the sale total and can only be used once."
                     : "Cash sales are recorded as paid immediately.";
             submitButton.textContent = isMpesa
                 ? "Send M-Pesa prompt"

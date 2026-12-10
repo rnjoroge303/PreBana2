@@ -88,6 +88,29 @@ test("C2B history can retain a payment without a usable phone but cannot match i
     }
 });
 
+test("C2B payments can be located and redeemed once by receipt without a phone", async () => {
+    const dependencies = installPaymentStores();
+    try{
+        const { c2bPaymentStore: store } = dependencies;
+        await store.recordPayment({
+            receipt: "C2BLOOKUP01",
+            phone: null,
+            amount: 125,
+            allowMissingPhone: true
+        });
+
+        const payment = await store.findC2bPaymentByReceipt("c2blookup01");
+        assert.equal(payment.receipt, "C2BLOOKUP01");
+        assert.equal(payment.phone, null);
+        assert.equal(await store.redeemPaymentByReceipt(payment.receipt, 126, "sale-wrong-amount"), null);
+        assert.equal((await store.findC2bPaymentByReceipt(payment.receipt)).redeemedAt, null);
+        assert.ok(await store.redeemPaymentByReceipt(payment.receipt, 125, "sale-1"));
+        assert.equal(await store.redeemPaymentByReceipt(payment.receipt, 125, "sale-2"), null);
+    } finally{
+        dependencies.restore();
+    }
+});
+
 test("phone lookup selects the newest unredeemed C2B payment matching sale cents", async () => {
     const dependencies = installPaymentStores();
     try{

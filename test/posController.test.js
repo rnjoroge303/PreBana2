@@ -96,6 +96,9 @@ function installPosDependencies(stkResponse = {}) {
         async findPayment(reference) {
             return payments.get(String(reference).toUpperCase()) || null;
         },
+        async findC2bPaymentByReceipt(reference) {
+            return payments.get(String(reference).toUpperCase()) || null;
+        },
         async findLatestUnredeemedC2bPayment(phone, amount) {
             return [...payments.values()]
                 .filter((payment) => payment.source === "c2b"
@@ -123,6 +126,14 @@ function installPosDependencies(stkResponse = {}) {
         async redeemPayment(reference, phone, amount, orderId) {
             const payment = payments.get(String(reference).toUpperCase());
             if (!payment || payment.redeemedAt || payment.phone !== phone || payment.amount !== amount) return null;
+            payment.redeemedAt = new Date().toISOString();
+            payment.redeemedBy = orderId;
+            return payment;
+        },
+        async redeemPaymentByReceipt(reference, amount, orderId) {
+            const payment = payments.get(String(reference).toUpperCase());
+            if (!payment || payment.redeemedAt
+                || Math.round(Number(payment.amount) * 100) !== Math.round(Number(amount) * 100)) return null;
             payment.redeemedAt = new Date().toISOString();
             payment.redeemedBy = orderId;
             return payment;
@@ -406,6 +417,60 @@ test("POS picks the newest unredeemed C2B payment matching phone and sale total"
     }
 });
 
+test("POS redeems a C2B receipt only when it matches the cart total", async () => {
+    const dependencies = installPosDependencies();
+    dependencies.payments.set("C2BRECEIPT1", {
+        receipt: "C2BRECEIPT1",
+        phone: null,
+        amount: 250,
+        source: "c2b",
+        redeemedAt: null,
+        redeemedBy: null
+    });
+    try {
+        const controller = dependencies.loadController();
+        const response = createResponse();
+        await controller.createSale(request({
+            items: [{ productId: "PB-TEST-1", quantity: 1 }],
+            paymentMethod: "mpesa_manual",
+            paymentPhone: "c2breceipt1"
+        }), response, (error) => { throw error; });
+
+        assert.equal(response.statusCode, 201);
+        assert.equal(response.body.paymentReference, "C2BRECEIPT1");
+        assert.equal(dependencies.orders[0].total, 250);
+        assert.equal(dependencies.orders[0].mpesa.phone, null);
+        assert.equal(dependencies.payments.get("C2BRECEIPT1").redeemedBy, dependencies.orders[0].id);
+
+        const wrongAmountDependencies = installPosDependencies();
+        wrongAmountDependencies.payments.set("C2BRECEIPT2", {
+            receipt: "C2BRECEIPT2",
+            phone: null,
+            amount: 500,
+            source: "c2b",
+            redeemedAt: null,
+            redeemedBy: null
+        });
+        try {
+            const wrongAmountController = wrongAmountDependencies.loadController();
+            const wrongAmountResponse = createResponse();
+            await wrongAmountController.createSale(request({
+                items: [{ productId: "PB-TEST-1", quantity: 1 }],
+                paymentMethod: "mpesa_manual",
+                paymentPhone: "C2BRECEIPT2"
+            }), wrongAmountResponse, (error) => { throw error; });
+
+            assert.equal(wrongAmountResponse.statusCode, 409);
+            assert.match(wrongAmountResponse.body.error, /does not match this sale total/);
+            assert.equal(wrongAmountDependencies.payments.get("C2BRECEIPT2").redeemedAt, null);
+        } finally {
+            wrongAmountDependencies.restore();
+        }
+    } finally {
+        dependencies.restore();
+    }
+});
+
 test("staff can redeem the newest C2B payment using only payer phone", async () => {
     const dependencies = installPosDependencies();
     dependencies.payments.set("C2B12345", {
@@ -438,6 +503,42 @@ test("staff can redeem the newest C2B payment using only payer phone", async () 
         const duplicateResponse = createResponse();
         await controller.redeemMpesaPayment(redeemRequest, duplicateResponse, (error) => { throw error; });
         assert.equal(duplicateResponse.statusCode, 404);
+    } finally {
+        dependencies.restore();
+    }
+});
+
+test("staff can redeem an exact C2B receipt when payer phone is unavailable", async () => {
+    const dependencies = installPosDependencies();
+    dependencies.payments.set("C2BPHONELESS1", {
+        receipt: "C2BPHONELESS1",
+        phone: null,
+        amount: 500,
+        source: "c2b",
+        payerName: null,
+        paidAt: "2026-12-08T10:00:00.000Z",
+        redeemedAt: null,
+        redeemedBy: null
+    });
+    try {
+        const controller = dependencies.loadController();
+        const redeemRequest = request({
+            paymentLookup: "c2bphoneless1"
+        });
+        redeemRequest.workspaceBase = "/pre/staff";
+        const response = createResponse();
+        await controller.redeemMpesaPayment(redeemRequest, response, (error) => { throw error; });
+
+        assert.equal(response.statusCode, 201);
+        assert.equal(response.body.paymentReference, "C2BPHONELESS1");
+        assert.equal(response.body.total, 500);
+        assert.equal(dependencies.orders[0].customer.phone, "");
+        assert.equal(dependencies.orders[0].mpesa.phone, null);
+        assert.equal(dependencies.payments.get("C2BPHONELESS1").redeemedBy, response.body.orderId);
+
+        const duplicateResponse = createResponse();
+        await controller.redeemMpesaPayment(redeemRequest, duplicateResponse, (error) => { throw error; });
+        assert.equal(duplicateResponse.statusCode, 409);
     } finally {
         dependencies.restore();
     }

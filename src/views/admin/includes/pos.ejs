@@ -50,8 +50,8 @@
                     <option value="mpesa_manual">Already paid by M-Pesa</option>
                 </select>
             </label>
-            <label class="posField" id="posMpesaPhoneField" hidden>M-Pesa phone
-                <input name="paymentPhone" id="posPaymentPhone" type="tel" maxlength="24" placeholder="07XX XXX XXX" autocomplete="tel">
+            <label class="posField" id="posMpesaPhoneField" hidden>M-Pesa phone or receipt code
+                <input name="paymentPhone" id="posPaymentPhone" type="text" maxlength="100" placeholder="07XX XXX XXX" autocomplete="off">
             </label>
             <p class="posPaymentHint" id="posPaymentHint">Cash sales are recorded as paid immediately.</p>
             <button class="primaryAction posSubmit" id="posSubmit" type="submit">Complete cash sale</button>
@@ -61,12 +61,12 @@
 </div>
 <section class="adminCard mpesaVerificationCard" aria-labelledby="mpesaVerificationTitle">
     <h3 id="mpesaVerificationTitle">Verify a payment already made</h3>
-    <p class="panelDescription">Enter the payer phone. The newest unused Paybill/Till payment for that number is retrieved and can only be redeemed once.</p>
+    <p class="panelDescription">Enter the payer phone to find the newest unused payment, or enter an M-Pesa receipt code to find that exact payment. A receipt code also works when the payer phone is unavailable. Each payment can only be redeemed once.</p>
     <form id="mpesaVerificationForm" class="mpesaVerificationForm">
-        <label class="posField">Payer phone number
-            <input name="paymentPhone" type="tel" maxlength="24" required autocomplete="tel" placeholder="07XX XXX XXX">
+        <label class="posField">Payer phone number or M-Pesa receipt code
+            <input name="paymentLookup" type="text" maxlength="100" required autocomplete="off" placeholder="07XX XXX XXX or receipt code">
         </label>
-        <button class="primaryAction" id="mpesaVerificationSubmit" type="submit">Find newest payment and redeem</button>
+        <button class="primaryAction" id="mpesaVerificationSubmit" type="submit">Find payment and redeem</button>
     </form>
     <p class="formFeedback" id="mpesaVerificationFeedback" role="status" aria-live="polite"></p>
 </section>

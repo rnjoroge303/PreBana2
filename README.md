@@ -30,7 +30,7 @@ The shop asks Safaricom to send a payment prompt to the customer's phone. The or
 
 ### Customer already paid
 
-At the point of sale, choose the option for an already-paid M-Pesa transaction and enter the transaction code and the phone number that made the payment. The shop checks its saved payment records and confirms the payer and amount before accepting it. A payment that has already been used cannot be used for another sale.
+At the point of sale, choose the option for an already-paid M-Pesa transaction. Staff can enter a payer phone to find the newest unused payment, or enter the exact M-Pesa receipt code to find that transaction, including when its phone is unavailable. For a cart sale, the recorded payment amount must match the sale total. Each saved C2B payment can only be redeemed once.
 
 This lookup only finds payments that have reached the shop's payment records. For payments made directly in the customer's M-Pesa app, Safaricom must first be set up to send the shop payment confirmations. If a transaction is not found, check the M-Pesa account or till statement and contact the person who maintains the shop before completing the sale. Do not rely on a screenshot alone.
 
@@ -55,7 +55,7 @@ Changing these settings affects **new STK prompts** only. It does not move money
 3. Select **Register C2B URLs with Safaricom** only when registering for the first time. Sandbox registration uses Daraja's C2B test shortcode `600984`, which is different from the STK test shortcode. Production registration uses the saved Store / Head Office business shortcode, including for a Till account; do not use the customer-facing Till number as the registration shortcode. Production URLs are normally registered once. If Safaricom reports that URLs are already registered, do not keep retrying; ask Safaricom to verify the current URLs or reset them before changing registration. The validation fallback is **Completed**; the app validates the shortcode and amount, then records successful transactions through the confirmation callback.
 4. Use the Daraja C2B simulator for sandbox tests. For production, Safaricom must enable C2B for the business shortcode. Received confirmations are stored in MongoDB and appear in the POS payment history.
 
-Safaricom may reject another registration if URLs are already attached to the shortcode. Contact Safaricom to remove an existing registration before changing registered URLs. For an in-store sale already paid by C2B, staff can enter the payer phone; the newest unused payment matching the sale total is redeemed once. The POS also lists received C2B payments, including their redemption status.
+Safaricom may reject another registration if URLs are already attached to the shortcode. Contact Safaricom to remove an existing registration before changing registered URLs. For an in-store sale already paid by C2B, staff can enter the payer phone to use the newest unused matching payment or enter an exact receipt code to redeem a specific payment once. The POS also lists received C2B payments, including their redemption status.
 
 C2B payments are stored in the dedicated `c2bPayments` collection; STK payments remain in `mpesaPayments`. Before deploying this collection change, run `npm run migrate:c2b` with the production MongoDB connection configured. The migration is safe to rerun and copies existing C2B records, including redemption status, while retaining the original records as a rollback copy.
 

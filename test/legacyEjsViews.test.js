@@ -104,6 +104,18 @@ test("POS presents receipt links as visible receipt buttons", async () => {
     assert.match(styles, /\.posReceiptButton\s*\{[^}]*min-height:\s*38px;[^}]*background:\s*#347b57;[^}]*color:\s*#fff;/s);
 });
 
+test("POS payment verification accepts either payer phone or receipt code", async () => {
+    const html = await ejs.renderFile(path.join(viewsDirectory, "admin", "includes", "pos.ejs"), {
+        products: [],
+        workspaceBase: "/pre/staff"
+    });
+
+    assert.match(html, /Payer phone number or M-Pesa receipt code/);
+    assert.match(html, /name="paymentLookup" type="text"/);
+    assert.match(html, /M-Pesa phone or receipt code/);
+    assert.match(html, /receipt code also works when the payer phone is unavailable/i);
+});
+
 test("admin staff activity panel displays a safe one-year audit trail", async () => {
     const html = await ejs.renderFile(path.join(viewsDirectory, "admin", "includes", "activityLogs.ejs"));
 
