@@ -1,0 +1,60 @@
+require("dotenv").config();
+
+const { getDb, getMongoClient } = require("../src/db/db");
+const { normalizePhone, normalizeReceipt } = require("../src/models/paymentStore");
+
+async function migrateLegacyC2bPayments(db){
+    const legacyCollection = db.collection("mpesaPayments");
+    const c2bCollection = db.collection("c2bPayments");
+    const legacyPayments = await legacyCollection.find({ source: "c2b" }).toArray();
+    let copiedCount = 0;
+
+    for (const payment of legacyPayments){
+        const receipt = normalizeReceipt(payment.receipt || payment._id);
+        if (!/^[A-Z0-9]{6,20}$/.test(receipt)){
+            throw new Error("A legacy C2B payment has an invalid receipt.");
+        }
+        const document = {
+            ...payment,
+            _id: receipt,
+            receipt,
+            phone: normalizePhone(payment.phone),
+            source: "c2b",
+            redeemedAt: payment.redeemedAt || null,
+            redeemedBy: payment.redeemedBy || null
+        };
+        await c2bCollection.updateOne(
+            { _id: receipt },
+            { $setOnInsert: document },
+            { upsert: true }
+        );
+        copiedCount += 1;
+    }
+
+    return { copiedCount };
+}
+
+async function runMigration(){
+    try{
+        const db = await getDb();
+        const result = await migrateLegacyC2bPayments(db);
+        console.info(`Copied or verified ${result.copiedCount} legacy C2B payment(s) in c2bPayments. Original records were retained.`);
+    } finally{
+        await getMongoClient().close();
+    }
+}
+
+if (require.main === module){
+    runMigration().catch((error) => {
+        console.error("C2B payment migration failed.", {
+            errorName: error instanceof Error ? error.name : "UnknownError",
+            errorCode: error && typeof error === "object" && error.code !== undefined
+                ? String(error.code)
+                : undefined,
+            errorMessage: error instanceof Error ? error.message : "Unknown migration error."
+        });
+        process.exitCode = 1;
+    });
+}
+
+module.exports = { migrateLegacyC2bPayments };

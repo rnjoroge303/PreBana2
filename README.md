@@ -57,6 +57,8 @@ Changing these settings affects **new STK prompts** only. It does not move money
 
 Safaricom may reject another registration if URLs are already attached to the shortcode. Contact Safaricom to remove an existing registration before changing registered URLs. For an in-store sale already paid by C2B, staff can enter the payer phone; the newest unused payment matching the sale total is redeemed once. The POS also lists received C2B payments, including their redemption status.
 
+C2B payments are stored in the dedicated `c2bPayments` collection; STK payments remain in `mpesaPayments`. Before deploying this collection change, run `npm run migrate:c2b` with the production MongoDB connection configured. The migration is safe to rerun and copies existing C2B records, including redemption status, while retaining the original records as a rollback copy.
+
 The settings page is available to the bootstrap administrator and the separate owner administrator. The bootstrap login configured with `ADMIN_EMAIL` and `ADMIN_PASSWORD` remains unchanged as a fallback.
 
 ## Staff accounts

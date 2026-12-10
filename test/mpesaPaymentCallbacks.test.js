@@ -6,14 +6,17 @@ function installCallbackDependencies(){
     const callbackPath = require.resolve("../src/controllers/callbackurl");
     const checkoutPath = require.resolve("../src/controllers/checkoutController");
     const paymentPath = require.resolve("../src/models/paymentStore");
+    const c2bPaymentPath = require.resolve("../src/models/c2bPaymentStore");
     const configPath = require.resolve("../src/models/mpesaConfigStore");
     const previousModules = new Map([
         [callbackPath, require.cache[callbackPath]],
         [checkoutPath, require.cache[checkoutPath]],
         [paymentPath, require.cache[paymentPath]],
+        [c2bPaymentPath, require.cache[c2bPaymentPath]],
         [configPath, require.cache[configPath]]
     ]);
     const recordedPayments = [];
+    const recordedC2bPayments = [];
     require.cache[checkoutPath] = {
         id: checkoutPath,
         filename: checkoutPath,
@@ -41,6 +44,17 @@ function installCallbackDependencies(){
             }
         }
     };
+    require.cache[c2bPaymentPath] = {
+        id: c2bPaymentPath,
+        filename: c2bPaymentPath,
+        loaded: true,
+        exports: {
+            async recordPayment(payment){
+                recordedC2bPayments.push(payment);
+                return payment;
+            }
+        }
+    };
     require.cache[configPath] = {
         id: configPath,
         filename: configPath,
@@ -51,6 +65,7 @@ function installCallbackDependencies(){
     return {
         controller: require(callbackPath),
         recordedPayments,
+        recordedC2bPayments,
         restore(){
             for (const [modulePath, cachedModule] of previousModules){
                 delete require.cache[modulePath];
@@ -135,12 +150,11 @@ test("C2B callback requires its configured token and persists valid payments", a
             }
         }, accepted);
         assert.equal(accepted.statusCode, 200);
-        assert.equal(dependencies.recordedPayments[0].source, "c2b");
-        assert.equal(dependencies.recordedPayments[0].receipt, "C2B12345");
-        assert.equal(dependencies.recordedPayments[0].amount, 500);
-        assert.equal(dependencies.recordedPayments[0].phone, "254712345678");
-        assert.equal(dependencies.recordedPayments[0].allowMissingPhone, true);
-        assert.equal(dependencies.recordedPayments[0].accountReference, "TILL-1");
+        assert.equal(dependencies.recordedC2bPayments[0].source, "c2b");
+        assert.equal(dependencies.recordedC2bPayments[0].receipt, "C2B12345");
+        assert.equal(dependencies.recordedC2bPayments[0].amount, 500);
+        assert.equal(dependencies.recordedC2bPayments[0].phone, "254712345678");
+        assert.equal(dependencies.recordedC2bPayments[0].accountReference, "TILL-1");
     } finally{
         if (previousToken === undefined) delete process.env.MPESA_C2B_CALLBACK_TOKEN;
         else process.env.MPESA_C2B_CALLBACK_TOKEN = previousToken;
@@ -165,9 +179,9 @@ test("C2B confirmation persists payment history when its phone is unavailable", 
         }, accepted);
 
         assert.equal(accepted.statusCode, 200);
-        assert.equal(dependencies.recordedPayments[0].receipt, "C2B12346");
-        assert.equal(dependencies.recordedPayments[0].phone, null);
-        assert.equal(dependencies.recordedPayments[0].allowMissingPhone, true);
+        assert.equal(dependencies.recordedC2bPayments[0].receipt, "C2B12346");
+        assert.equal(dependencies.recordedC2bPayments[0].phone, null);
+        assert.equal(dependencies.recordedC2bPayments[0].allowMissingPhone, true);
     } finally{
         if (previousToken === undefined) delete process.env.MPESA_C2B_CALLBACK_TOKEN;
         else process.env.MPESA_C2B_CALLBACK_TOKEN = previousToken;

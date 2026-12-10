@@ -1,6 +1,7 @@
 const crypto = require('node:crypto');
 const checkoutController = require('./checkoutController');
 const paymentStore = require('../models/paymentStore');
+const c2bPaymentStore = require('../models/c2bPaymentStore');
 const mpesaConfigStore = require('../models/mpesaConfigStore');
 const { getC2BCallbackToken, getC2BShortCode } = require('../services/mpesaC2b');
 
@@ -156,7 +157,7 @@ async function handleMpesaC2BConfirmation(req, res){
         if (!phone){
             console.warn('[M-Pesa C2B] Confirmation received without a usable payer phone; saving for history only.');
         }
-        await paymentStore.recordPayment({
+        await c2bPaymentStore.recordPayment({
             receipt,
             phone,
             amount,

@@ -1,6 +1,7 @@
 const crypto = require("node:crypto");
 const orderStore = require("../models/orderStore");
 const paymentStore = require("../models/paymentStore");
+const c2bPaymentStore = require("../models/c2bPaymentStore");
 const productController = require("./productController");
 const { formatPhoneNumber, initiateStkPush } = require("./stkPush");
 const PDFDocument = require("pdfkit");
@@ -96,7 +97,7 @@ async function createSale(req, res, next){
         if (method === "cash" || method === "mpesa_manual"){
             let payment = null;
             if (method === "mpesa_manual"){
-                payment = await paymentStore.findLatestUnredeemedC2bPayment(phoneNumber, order.total);
+                payment = await c2bPaymentStore.findLatestUnredeemedC2bPayment(phoneNumber, order.total);
                 if (!payment){
                     return res.status(404).json({
                         error: "No unused Paybill/Till payment matches this phone and sale total."
@@ -127,7 +128,7 @@ async function createSale(req, res, next){
             let paymentRedeemed = false;
             try{
                 if (method === "mpesa_manual"){
-                    const redeemedPayment = await paymentStore.redeemPayment(
+                    const redeemedPayment = await c2bPaymentStore.redeemPayment(
                         payment.receipt,
                         phoneNumber,
                         order.total,
@@ -143,7 +144,7 @@ async function createSale(req, res, next){
             } catch(error){
                 if (paymentRedeemed){
                     try{
-                        await paymentStore.releasePayment(payment.receipt, order.id);
+                        await c2bPaymentStore.releasePayment(payment.receipt, order.id);
                     } catch(releaseError){
                         throw new AggregateError([error, releaseError], "The sale could not be saved and the M-Pesa payment could not be released.");
                     }
@@ -232,14 +233,14 @@ async function redeemMpesaPayment(req, res, next){
         } catch(error){
             return res.status(400).json({ error: error.message });
         }
-        const payment = await paymentStore.findLatestUnredeemedC2bPayment(phone);
+        const payment = await c2bPaymentStore.findLatestUnredeemedC2bPayment(phone);
         if (!payment){
             return res.status(404).json({ error: "No unused Paybill/Till payment was found for this phone." });
         }
         const receipt = payment.receipt;
 
         const orderId = createSaleId();
-        const redeemedPayment = await paymentStore.redeemPayment(
+        const redeemedPayment = await c2bPaymentStore.redeemPayment(
             receipt,
             phone,
             Number(payment.amount),
@@ -290,7 +291,7 @@ async function redeemMpesaPayment(req, res, next){
             await orderStore.createOrder(order);
         } catch(error){
             try{
-                await paymentStore.releasePayment(receipt, orderId);
+                await c2bPaymentStore.releasePayment(receipt, orderId);
             } catch(releaseError){
                 throw new AggregateError([error, releaseError], "The receipt could not be saved and the M-Pesa payment could not be released.");
             }
@@ -331,7 +332,7 @@ async function listReceivedC2bPayments(req, res, next){
             }
         }
 
-        const result = await paymentStore.listC2bPayments({ page, phone, receipt });
+        const result = await c2bPaymentStore.listC2bPayments({ page, phone, receipt });
         res.set("Cache-Control", "no-store");
         return res.json({
             payments: result.payments.map((payment) => ({

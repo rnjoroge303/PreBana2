@@ -7,12 +7,14 @@ function installPosDependencies(stkResponse = {}) {
     const productControllerPath = require.resolve("../src/controllers/productController");
     const stkPushPath = require.resolve("../src/controllers/stkPush");
     const paymentStorePath = require.resolve("../src/models/paymentStore");
+    const c2bPaymentStorePath = require.resolve("../src/models/c2bPaymentStore");
     const previousModules = new Map([
         [posPath, require.cache[posPath]],
         [orderStorePath, require.cache[orderStorePath]],
         [productControllerPath, require.cache[productControllerPath]],
         [stkPushPath, require.cache[stkPushPath]],
-        [paymentStorePath, require.cache[paymentStorePath]]
+        [paymentStorePath, require.cache[paymentStorePath]],
+        [c2bPaymentStorePath, require.cache[c2bPaymentStorePath]]
     ]);
     const orders = [];
     const inventory = [];
@@ -88,7 +90,9 @@ function installPosDependencies(stkResponse = {}) {
         },
         normalizeReceipt(reference) {
             return String(reference || "").trim().toUpperCase();
-        },
+        }
+    };
+    const c2bPaymentStore = {
         async findPayment(reference) {
             return payments.get(String(reference).toUpperCase()) || null;
         },
@@ -136,6 +140,7 @@ function installPosDependencies(stkResponse = {}) {
     require.cache[productControllerPath] = { id: productControllerPath, filename: productControllerPath, loaded: true, exports: productController };
     require.cache[stkPushPath] = { id: stkPushPath, filename: stkPushPath, loaded: true, exports: stkPush };
     require.cache[paymentStorePath] = { id: paymentStorePath, filename: paymentStorePath, loaded: true, exports: paymentStore };
+    require.cache[c2bPaymentStorePath] = { id: c2bPaymentStorePath, filename: c2bPaymentStorePath, loaded: true, exports: c2bPaymentStore };
     delete require.cache[posPath];
 
     return {
