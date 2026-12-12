@@ -44,6 +44,7 @@ test("owner M-Pesa settings encrypt secrets and activate the configured Paybill"
             shortCode: "",
             c2bSandboxShortCode: "",
             tillNumber: "",
+            nominatedNumber: "",
             credentialsConfigured: false,
             source: "unconfigured"
         });
@@ -58,6 +59,7 @@ test("owner M-Pesa settings encrypt secrets and activate the configured Paybill"
                 shortCode: "123456",
                 c2bSandboxShortCode: "600999",
                 tillNumber: "",
+                nominatedNumber: "254797510626",
                 consumerKey: "",
                 consumerSecret: "",
                 passkey: ""
@@ -71,6 +73,7 @@ test("owner M-Pesa settings encrypt secrets and activate the configured Paybill"
             shortCode: "123456",
             c2bSandboxShortCode: "600999",
             tillNumber: "",
+            nominatedNumber: "254797510626",
             consumerKey: "merchant-consumer-key",
             consumerSecret: "merchant-consumer-secret",
             passkey: "merchant-passkey"
@@ -82,6 +85,7 @@ test("owner M-Pesa settings encrypt secrets and activate the configured Paybill"
             shortCode: "123456",
             c2bSandboxShortCode: "600999",
             tillNumber: "",
+            nominatedNumber: "254797510626",
             credentialsConfigured: true,
             source: "database"
         });

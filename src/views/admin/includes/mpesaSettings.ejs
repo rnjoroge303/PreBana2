@@ -33,6 +33,9 @@
             <label class="fieldLabel" id="mpesaTillField">Till number
                 <input class="formControl" name="tillNumber" inputmode="numeric" pattern="[0-9]{5,12}" maxlength="12">
             </label>
+            <label class="fieldLabel">Nominated Safaricom MSISDN
+                <input class="formControl" name="nominatedNumber" inputmode="numeric" maxlength="12" placeholder="2547XXXXXXXX">
+            </label>
         </div>
         <p class="panelDescription" id="mpesaAccountHelp">For Buy Goods, enter Safaricom's Store / Head Office shortcode as the business shortcode, and enter the customer-facing Till number separately.</p>
         <div class="formTwoCol">
@@ -55,6 +58,7 @@
         <p class="panelDescription">Register Safaricom confirmation URLs so payments customers make from M-Pesa App, USSD, or SIM Toolkit are saved for staff to verify and redeem.</p>
         <p class="storageNote">Sandbox C2B uses Daraja's test shortcode 600984 unless the optional override above is set; production uses the configured Store / Head Office business shortcode, not the customer-facing Till number. New registrations use path-token callback URLs. This changes previously registered query-token URLs: keep the legacy callback routes available until Safaricom resets and re-registers Production URLs. Registration also requires the public HTTPS host in <code>MPESA_CALLBACK_URL</code> and the private <code>MPESA_C2B_CALLBACK_TOKEN</code>. Production URL registration is normally one-time. If Safaricom reports that URLs are already registered, do not keep retrying; ask Safaricom to verify the existing URLs or reset them before changing registration. Validation fallback is set to Completed.</p>
         <button class="secondaryAction" id="registerC2bUrls" type="button">Register C2B URLs with Safaricom</button>
+        <button class="secondaryAction" id="registerC2bPull" type="button">Register Pull Transactions with Safaricom</button>
     </div>
 </section>
 <script>
@@ -63,6 +67,7 @@
         const feedback = document.getElementById("mpesaSettingsFeedback");
         const saveButton = document.getElementById("saveMpesaSettings");
         const registerButton = document.getElementById("registerC2bUrls");
+        const registerPullButton = document.getElementById("registerC2bPull");
         const accountType = document.getElementById("mpesaAccountType");
         const tillField = document.getElementById("mpesaTillField");
         const tillInput = form.elements.tillNumber;
@@ -99,6 +104,7 @@
                 form.elements.shortCode.value = settings.shortCode || "";
                 form.elements.c2bSandboxShortCode.value = settings.c2bSandboxShortCode || "";
                 form.elements.tillNumber.value = settings.tillNumber || "";
+                form.elements.nominatedNumber.value = settings.nominatedNumber || "";
                 status.textContent = settings.credentialsConfigured ? "Configured" : "Needs credentials";
                 status.classList.toggle("statusPaid", settings.credentialsConfigured);
                 status.classList.toggle("statusPending", !settings.credentialsConfigured);
@@ -166,6 +172,27 @@
                 feedback.classList.add("formFeedbackError");
             } finally{
                 registerButton.disabled = false;
+            }
+        });
+        registerPullButton.addEventListener("click", async () => {
+            if (!window.confirm("Register this shortcode once for Safaricom Pull Transactions reconciliation?")){
+                return;
+            }
+            registerPullButton.disabled = true;
+            feedback.textContent = "Registering Pull Transactions with Safaricom...";
+            feedback.classList.remove("formFeedbackError");
+            try{
+                const response = await fetch("/pre/admin/mpesa-settings/c2b-pull-registration", { method: "POST" });
+                const result = await response.json();
+                if (!response.ok) throw new Error(result.error || "Could not register Pull Transactions.");
+                feedback.textContent = result.registration.alreadyRegistered
+                    ? `Pull Transactions is already registered for shortcode ${result.registration.shortCode}.`
+                    : `Pull Transactions registered for shortcode ${result.registration.shortCode}.`;
+            } catch(error){
+                feedback.textContent = error.message;
+                feedback.classList.add("formFeedbackError");
+            } finally{
+                registerPullButton.disabled = false;
             }
         });
 

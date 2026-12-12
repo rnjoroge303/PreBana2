@@ -30,6 +30,25 @@ app.post('/api/c2b/validation/:token', handleMpesaC2BValidation);
 app.post('/api/c2b/validation', handleMpesaC2BValidation);
 app.post('/api/c2b/confirmation/:token', handleMpesaC2BConfirmation);
 app.post('/api/c2b/confirmation', handleMpesaC2BConfirmation);
+app.post('/api/c2b/pull-sync', async (req, res) => {
+  const cronSecret = String(process.env.CRON_SECRET || '').trim();
+  const authorization = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  if (!cronSecret || authorization !== cronSecret){
+    return res.status(401).json({ error: 'Unauthorized scheduled pull sync.' });
+  }
+  try{
+    const { syncPullTransactions } = require('./src/services/mpesaC2bPull');
+    const result = await syncPullTransactions();
+    return res.status(200).json({ success: true, ...result });
+  } catch(error){
+    console.error('[M-Pesa C2B] Scheduled pull sync failed.', {
+      errorName: error instanceof Error ? error.name : 'UnknownError'
+    });
+    return res.status(error.statusCode || 500).json({
+      error: error.message || 'Could not synchronize Pull Transactions.'
+    });
+  }
+});
 app.use('/pre', mainRoutes);
 app.get('/', (req, res) => res.status(200).redirect('/pre/store'));
 app.use((req, res) => res.status(404).render('404.ejs'));

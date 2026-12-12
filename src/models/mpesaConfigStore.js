@@ -42,6 +42,7 @@ function getUnconfiguredConfig(){
         shortCode: "",
         c2bSandboxShortCode: "",
         tillNumber: "",
+        nominatedNumber: "",
         consumerKey: "",
         consumerSecret: "",
         passkey: ""
@@ -60,6 +61,7 @@ async function getActiveConfig(){
         shortCode: document.shortCode,
         c2bSandboxShortCode: document.c2bSandboxShortCode || "",
         tillNumber: document.tillNumber || "",
+        nominatedNumber: document.nominatedNumber || "",
         consumerKey: decryptSecret(document.secrets?.consumerKey, key),
         consumerSecret: decryptSecret(document.secrets?.consumerSecret, key),
         passkey: decryptSecret(document.secrets?.passkey, key)
@@ -76,6 +78,7 @@ async function getPublicSettings(){
             shortCode: document.shortCode,
             c2bSandboxShortCode: document.c2bSandboxShortCode || "",
             tillNumber: document.tillNumber || "",
+            nominatedNumber: document.nominatedNumber || "",
             credentialsConfigured: secretFields.every((field) => Boolean(document.secrets?.[field])),
             source: "database"
         };
@@ -87,6 +90,7 @@ async function getPublicSettings(){
         shortCode: config.shortCode,
         c2bSandboxShortCode: config.c2bSandboxShortCode,
         tillNumber: config.tillNumber,
+        nominatedNumber: config.nominatedNumber,
         credentialsConfigured: false,
         source: "unconfigured"
     };
@@ -98,6 +102,7 @@ async function updateSettings(input, updatedBy){
     const shortCode = String(input?.shortCode || "").trim();
     const c2bSandboxShortCode = String(input?.c2bSandboxShortCode || "").trim();
     const tillNumber = String(input?.tillNumber || "").trim();
+    const nominatedNumber = String(input?.nominatedNumber || "").trim();
     if (!["till", "paybill"].includes(accountType)){
         throw new Error("Choose Till / Buy Goods or Paybill.");
     }
@@ -115,6 +120,14 @@ async function updateSettings(input, updatedBy){
     }
     if (accountType === "paybill" && tillNumber){
         throw new Error("Do not enter a Till number when configuring Paybill.");
+    }
+    if (nominatedNumber){
+        const normalizedNominatedNumber = nominatedNumber.startsWith("0")
+            ? `254${nominatedNumber.slice(1)}`
+            : nominatedNumber;
+        if (!/^254[17]\d{8}$/.test(normalizedNominatedNumber)){
+            throw new Error("Enter a valid nominated Safaricom MSISDN in 2547… or 2541… format.");
+        }
     }
 
     const collection = await getCollection();
@@ -145,6 +158,9 @@ async function updateSettings(input, updatedBy){
         shortCode,
         c2bSandboxShortCode,
         tillNumber: accountType === "till" ? tillNumber : "",
+        nominatedNumber: nominatedNumber
+            ? (nominatedNumber.startsWith("0") ? `254${nominatedNumber.slice(1)}` : nominatedNumber)
+            : "",
         secrets,
         updatedAt: new Date().toISOString(),
         updatedBy: String(updatedBy || "")

@@ -10,5 +10,11 @@
         "api/index.js": {
             "includeFiles": "node_modules/pdfkit/js/standard-fonts/**/*.cjs"
         }
-    }
+    },
+    "crons": [
+        {
+            "path": "/api/c2b/pull-sync",
+            "schedule": "*/2 * * * *"
+        }
+    ]
 }
