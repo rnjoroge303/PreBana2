@@ -26,6 +26,7 @@ app.use(express.static(path.join(__dirname, 'public')));
 app.use(express.json({ limit: '64kb' }));
 app.use(express.urlencoded({ extended: true, limit: '32kb' }));
 app.post('/api/mpesa/callback', handleMpesaCallback);
+app.post('/api/stk/callback', handleMpesaCallback);
 app.post('/api/c2b/validation/:token', handleMpesaC2BValidation);
 app.post('/api/c2b/validation', handleMpesaC2BValidation);
 app.post('/api/c2b/confirmation/:token', handleMpesaC2BConfirmation);
@@ -48,6 +49,28 @@ app.post('/api/c2b/pull-sync', async (req, res) => {
       error: error.message || 'Could not synchronize Pull Transactions.'
     });
   }
+});
+app.use((req, res, next) => {
+  if (req.method !== 'GET' && req.method !== 'HEAD'){
+    return next();
+  }
+  const [pathname, search] = req.originalUrl.split(/\?(.*)/s);
+  const match = /^\/(admin|staff)(\/.*)?$/i.exec(pathname);
+  if (!match){
+    return next();
+  }
+  const workspace = match[1].toLowerCase();
+  const suffix = match[2] || '';
+  let target;
+  if (workspace === 'staff' && suffix === '/login'){
+    target = '/pre/admin/login';
+  } else {
+    target = `/pre/${workspace}${suffix}`;
+  }
+  if (search){
+    target += `?${search}`;
+  }
+  return res.redirect(302, target);
 });
 app.use('/pre', mainRoutes);
 app.get('/', (req, res) => res.status(200).redirect('/pre/store'));

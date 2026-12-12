@@ -35,8 +35,6 @@ const initiateStkPush = async ({ phoneNumber, amount, accountReference, transact
     const shortCode = config.shortCode;
     const tillNumber = config.tillNumber;
     const passkey = config.passkey;
-    const callbackUrl = process.env.MPESA_CALLBACK_URL;
-
     if (!shortCode || !passkey || !config.consumerKey || !config.consumerSecret) {
         throw new Error('Configure the M-Pesa shortcode, Daraja credentials, and passkey in owner M-Pesa settings');
     }
@@ -46,18 +44,20 @@ const initiateStkPush = async ({ phoneNumber, amount, accountReference, transact
     if (config.accountType === 'till' && (!tillNumber || !/^\d+$/.test(tillNumber))) {
         throw new Error('Configure a numeric Till number in owner M-Pesa settings for Buy Goods');
     }
-    if (!callbackUrl) {
+    const callbackUrlSetting = process.env.MPESA_CALLBACK_URL;
+    if (!callbackUrlSetting) {
         throw new Error('M-Pesa callback URL is not configured');
     }
     let parsedCallbackUrl;
     try {
-        parsedCallbackUrl = new URL(callbackUrl);
+        parsedCallbackUrl = new URL(callbackUrlSetting);
     } catch {
         throw new Error('M-Pesa callback URL must be a valid absolute URL');
     }
     if (parsedCallbackUrl.protocol !== 'https:') {
         throw new Error('M-Pesa callback URL must use HTTPS');
     }
+    const callbackUrl = new URL('/api/stk/callback', parsedCallbackUrl.origin).toString();
     const normalizedPhone = formatPhoneNumber(phoneNumber);
     const numericAmount = Number(amount);
     if (!Number.isFinite(numericAmount) || numericAmount <= 0) {

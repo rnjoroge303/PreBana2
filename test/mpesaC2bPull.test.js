@@ -17,7 +17,7 @@ test("C2B Pull helpers normalize the nominated number and shortcode", () => {
         accountType: "till",
         shortCode: "1455011",
         tillNumber: "555555"
-    }), "555555");
+    }), "1455011");
     assert.equal(getPullShortCode({
         environment: "production",
         accountType: "paybill",

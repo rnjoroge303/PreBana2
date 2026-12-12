@@ -19,9 +19,7 @@ function normalizeNominatedNumber(value){
 
 function getPullShortCode(config){
     if (config.environment === "production"){
-        return config.accountType === "till"
-            ? String(config.tillNumber || "").trim()
-            : String(config.shortCode || "").trim();
+        return String(config.shortCode || "").trim();
     }
     return String(config.c2bSandboxShortCode || "").trim() || "600984";
 }

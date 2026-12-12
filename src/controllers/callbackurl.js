@@ -40,6 +40,11 @@ function hasValidC2BCallbackToken(req, config){
 }
 
 async function handleMpesaC2BValidation(req, res){
+    console.log('[M-Pesa C2B] Validation request:', {
+        method: req.method,
+        originalUrl: req.originalUrl,
+        body: JSON.stringify(req.body)
+    });
     console.info('[M-Pesa C2B] Validation callback received.');
     try{
         const transaction = req.body;
@@ -71,6 +76,11 @@ async function handleMpesaC2BValidation(req, res){
 }
 
 async function handleMpesaCallback(req, res) {
+    console.log('[M-Pesa STK] Callback request:', {
+        method: req.method,
+        originalUrl: req.originalUrl,
+        body: JSON.stringify(req.body)
+    });
     const callback = req.body?.Body?.stkCallback;
     if (!callback) {
         return acknowledge(res);
@@ -119,12 +129,23 @@ async function handleMpesaCallback(req, res) {
             await paymentStore.redeemPayment(receipt, payerPhone, metadata.Amount, order.id);
         }
         return acknowledge(res);
-    } catch {
+    } catch(error){
+        console.error('[M-Pesa STK] Callback write failed.', {
+            errorName: error instanceof Error ? error.name : 'UnknownError',
+            errorCode: error && typeof error === 'object' && error.code !== undefined
+                ? String(error.code)
+                : undefined
+        });
         return res.status(500).json({ ResultCode: 1, ResultDesc: 'Payment could not be recorded.' });
     }
 }
 
 async function handleMpesaC2BConfirmation(req, res){
+    console.log('[M-Pesa C2B] Confirmation request:', {
+        method: req.method,
+        originalUrl: req.originalUrl,
+        body: JSON.stringify(req.body)
+    });
     console.info('[M-Pesa C2B] Confirmation callback received.');
     try{
         const config = await mpesaConfigStore.getActiveConfig();

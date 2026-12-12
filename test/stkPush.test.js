@@ -77,6 +77,7 @@ test("STK requests use Paybill transaction type and destination when configured"
         assert.equal(dependencies.request.body.TransactionType, "CustomerPayBillOnline");
         assert.equal(dependencies.request.body.BusinessShortCode, "123456");
         assert.equal(dependencies.request.body.PartyB, "123456");
+        assert.equal(dependencies.request.body.CallBackURL, "https://shop.example/api/stk/callback");
         assert.equal(dependencies.tokenConfig.consumerSecret, "consumer-secret");
     } finally{
         dependencies.restore();
@@ -102,6 +103,7 @@ test("STK requests keep Buy Goods transaction type for Till configuration", asyn
         });
         assert.equal(dependencies.request.body.TransactionType, "CustomerBuyGoodsOnline");
         assert.equal(dependencies.request.body.PartyB, "998877");
+        assert.equal(dependencies.request.body.CallBackURL, "https://shop.example/api/stk/callback");
     } finally{
         dependencies.restore();
     }
