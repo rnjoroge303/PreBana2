@@ -132,24 +132,21 @@ test("C2B URL registration accepts the corrected OriginatorConversationID respon
     }
 });
 
-test("C2B URL registration rejects missing callback token and Safaricom errors", async () => {
-    const missingTokenDependencies = installRegistration({
+test("C2B URL registration uses the database callback token and rejects Safaricom errors", async () => {
+    const databaseTokenDependencies = installRegistration({
         environment: "sandbox",
         shortCode: "600984",
         consumerKey: "consumer-key",
-        consumerSecret: "consumer-secret"
+        consumerSecret: "consumer-secret",
+        callbackToken: "database-callback-secret"
     }, { data: { ResponseCode: "0" } });
-    const callbackToken = process.env.MPESA_C2B_CALLBACK_TOKEN;
     try{
         delete process.env.MPESA_C2B_CALLBACK_TOKEN;
-        await assert.rejects(
-            missingTokenDependencies.registerC2BUrls(),
-            (error) => error.statusCode === 400 && /MPESA_C2B_CALLBACK_TOKEN/.test(error.message)
-        );
+        await databaseTokenDependencies.registerC2BUrls();
+        assert.doesNotMatch(databaseTokenDependencies.request.body.ConfirmationURL, /private-MPESA-c2b-token/i);
+        assert.match(databaseTokenDependencies.request.body.ConfirmationURL, /\/api\/c2b\/confirmation\/[a-f0-9]{64}$/);
     } finally{
-        if (callbackToken === undefined) delete process.env.MPESA_C2B_CALLBACK_TOKEN;
-        else process.env.MPESA_C2B_CALLBACK_TOKEN = callbackToken;
-        missingTokenDependencies.restore();
+        databaseTokenDependencies.restore();
     }
 
     const failedDependencies = installRegistration({

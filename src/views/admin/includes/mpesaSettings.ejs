@@ -159,7 +159,7 @@
 
         registerButton.addEventListener("click", async () => {
             const nominatedNumber = String(form.elements.nominatedNumber.value || "").trim();
-            if (!nominatedNumber){
+            if (environmentInput.value === "production" && !nominatedNumber){
                 feedback.textContent = "Enter the M-Pesa phone number registered for this business before registering C2B.";
                 feedback.classList.add("formFeedbackError");
                 form.elements.nominatedNumber.focus();
@@ -168,7 +168,7 @@
             const normalizedNominatedNumber = nominatedNumber.startsWith("0")
                 ? `254${nominatedNumber.slice(1)}`
                 : nominatedNumber;
-            if (!/^254[17]\d{8}$/.test(normalizedNominatedNumber)){
+            if (environmentInput.value === "production" && !/^254[17]\d{8}$/.test(normalizedNominatedNumber)){
                 feedback.textContent = "Enter a valid Safaricom M-Pesa phone number, such as 0797510626 or 254797510626.";
                 feedback.classList.add("formFeedbackError");
                 form.elements.nominatedNumber.focus();

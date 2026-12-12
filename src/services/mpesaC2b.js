@@ -19,16 +19,22 @@ function getC2BAllowedShortCodes(config){
     return shortCodes;
 }
 
-function getC2BCallbackToken(){
-    const secret = String(process.env.MPESA_C2B_CALLBACK_TOKEN || "").trim();
+function getC2BCallbackToken(config){
+    const secret = String(
+        typeof config === "object" && config?.callbackToken
+            ? config.callbackToken
+            : typeof config === "string"
+                ? config
+                : process.env.MPESA_C2B_CALLBACK_TOKEN
+    ).trim();
     if (!secret) return "";
     return crypto.createHmac("sha256", secret)
         .update("PreBana C2B callback URL token v1")
         .digest("hex");
 }
 
-function isValidC2BCallbackToken(value){
-    const expected = Buffer.from(getC2BCallbackToken(), "utf8");
+function isValidC2BCallbackToken(value, config){
+    const expected = Buffer.from(getC2BCallbackToken(config), "utf8");
     const received = Buffer.from(String(value || ""), "utf8");
     return expected.length > 0
         && expected.length === received.length

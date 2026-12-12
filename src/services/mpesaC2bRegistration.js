@@ -19,9 +19,10 @@ function isEndpointVersionUnavailable(error, response){
 }
 
 async function registerC2BUrls(){
-    const callbackToken = getC2BCallbackToken();
+    const config = await mpesaConfigStore.getActiveConfig();
+    const callbackToken = getC2BCallbackToken(config);
     if (!callbackToken){
-        throw createRegistrationError("Configure MPESA_C2B_CALLBACK_TOKEN before registering C2B URLs.", 400);
+        throw createRegistrationError("Configure MPESA_C2B_CALLBACK_TOKEN or save M-Pesa settings before registering C2B URLs.", 400);
     }
 
     let callbackBase;
@@ -34,7 +35,6 @@ async function registerC2BUrls(){
         throw createRegistrationError("MPESA_CALLBACK_URL must use HTTPS to register C2B callbacks.", 400);
     }
 
-    const config = await mpesaConfigStore.getActiveConfig();
     const shortCode = getC2BShortCode(config);
     if (!/^\d{5,12}$/.test(shortCode)
         || !config.consumerKey || !config.consumerSecret){

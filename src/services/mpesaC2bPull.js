@@ -81,7 +81,7 @@ async function registerPullTransactions(){
         throw createPullError("Configure the Pull shortcode, nominated Safaricom MSISDN, and Daraja credentials.", 400);
     }
 
-    const callbackToken = getC2BCallbackToken();
+    const callbackToken = getC2BCallbackToken(config);
     if (!callbackToken){
         throw createPullError("Configure MPESA_C2B_CALLBACK_TOKEN before registering Pull Transactions.", 400);
     }

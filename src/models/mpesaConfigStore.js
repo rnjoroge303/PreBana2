@@ -43,6 +43,7 @@ function getUnconfiguredConfig(){
         c2bSandboxShortCode: "",
         tillNumber: "",
         nominatedNumber: "",
+        callbackToken: String(process.env.MPESA_C2B_CALLBACK_TOKEN || "").trim(),
         consumerKey: "",
         consumerSecret: "",
         passkey: ""
@@ -62,6 +63,9 @@ async function getActiveConfig(){
         c2bSandboxShortCode: document.c2bSandboxShortCode || "",
         tillNumber: document.tillNumber || "",
         nominatedNumber: document.nominatedNumber || "",
+        callbackToken: document.secrets?.callbackToken
+            ? decryptSecret(document.secrets.callbackToken, key)
+            : String(process.env.MPESA_C2B_CALLBACK_TOKEN || "").trim(),
         consumerKey: decryptSecret(document.secrets?.consumerKey, key),
         consumerSecret: decryptSecret(document.secrets?.consumerSecret, key),
         passkey: decryptSecret(document.secrets?.passkey, key)
@@ -142,6 +146,22 @@ async function updateSettings(input, updatedBy){
             decryptSecret(existing.secrets?.[field], key) || ""
         ]))
         : Object.fromEntries(secretFields.map((field) => [field, ""]));
+    const accountIdentityChanged = !existing
+        || existing.accountType !== accountType
+        || existing.environment !== environment
+        || String(existing.shortCode || "") !== shortCode
+        || String(existing.c2bSandboxShortCode || "") !== c2bSandboxShortCode
+        || String(existing.tillNumber || "") !== (accountType === "till" ? tillNumber : "")
+        || String(existing.nominatedNumber || "") !== (
+            nominatedNumber
+                ? (nominatedNumber.startsWith("0") ? `254${nominatedNumber.slice(1)}` : nominatedNumber)
+                : ""
+        );
+    const callbackToken = accountIdentityChanged
+        ? crypto.randomBytes(32).toString("hex")
+        : existing.secrets?.callbackToken
+            ? decryptSecret(existing.secrets.callbackToken, key)
+            : crypto.randomBytes(32).toString("hex");
     const secrets = {};
     for (const field of secretFields){
         const submitted = String(input?.[field] || "").trim();
@@ -161,7 +181,10 @@ async function updateSettings(input, updatedBy){
         nominatedNumber: nominatedNumber
             ? (nominatedNumber.startsWith("0") ? `254${nominatedNumber.slice(1)}` : nominatedNumber)
             : "",
-        secrets,
+        secrets: {
+            ...secrets,
+            callbackToken: encryptSecret(callbackToken, key)
+        },
         updatedAt: new Date().toISOString(),
         updatedBy: String(updatedBy || "")
     };

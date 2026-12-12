@@ -35,19 +35,19 @@ function getPayerName(metadata) {
     return typeof name === 'string' ? name.trim().slice(0, 100) || null : null;
 }
 
-function hasValidC2BCallbackToken(req){
-    return isValidC2BCallbackToken(req.params?.token || req.query?.token);
+function hasValidC2BCallbackToken(req, config){
+    return isValidC2BCallbackToken(req.params?.token || req.query?.token, config);
 }
 
 async function handleMpesaC2BValidation(req, res){
     console.info('[M-Pesa C2B] Validation callback received.');
-    if (!hasValidC2BCallbackToken(req)){
-        console.warn('[M-Pesa C2B] Validation rejected: callback token mismatch.');
-        return res.status(403).json({ ResultCode: 'C2B00016', ResultDesc: 'Rejected' });
-    }
     try{
         const transaction = req.body;
         const config = await mpesaConfigStore.getActiveConfig();
+        if (!hasValidC2BCallbackToken(req, config)){
+            console.warn('[M-Pesa C2B] Validation rejected: callback token mismatch.');
+            return res.status(403).json({ ResultCode: 'C2B00016', ResultDesc: 'Rejected' });
+        }
         const shortCode = String(transaction?.BusinessShortCode || '').trim();
         if (!/^\d{5,12}$/.test(shortCode) || !getC2BAllowedShortCodes(config).has(shortCode)){
             console.warn('[M-Pesa C2B] Validation rejected: business shortcode mismatch.');
@@ -125,17 +125,7 @@ async function handleMpesaCallback(req, res) {
 }
 
 async function handleMpesaC2BConfirmation(req, res){
-    const callbackToken = getC2BCallbackToken();
     console.info('[M-Pesa C2B] Confirmation callback received.');
-    if (!hasValidC2BCallbackToken(req)){
-        console.warn('[M-Pesa C2B] Confirmation rejected: callback token mismatch.');
-        return res.status(callbackToken ? 403 : 503).json({
-            ResultCode: 1,
-            ResultDesc: callbackToken
-                ? 'Unauthorized callback.'
-                : 'C2B callback token is not configured.'
-        });
-    }
     const transaction = req.body;
     const receipt = String(transaction?.TransID || '').trim().toUpperCase();
     const amount = Number(transaction?.TransAmount);
@@ -145,6 +135,16 @@ async function handleMpesaC2BConfirmation(req, res){
     }
     try{
         const config = await mpesaConfigStore.getActiveConfig();
+        const callbackToken = getC2BCallbackToken(config);
+        if (!hasValidC2BCallbackToken(req, config)){
+            console.warn('[M-Pesa C2B] Confirmation rejected: callback token mismatch.');
+            return res.status(callbackToken ? 403 : 503).json({
+                ResultCode: 1,
+                ResultDesc: callbackToken
+                    ? 'Unauthorized callback.'
+                    : 'C2B callback token is not configured.'
+            });
+        }
         const shortCode = String(transaction?.BusinessShortCode || '').trim();
         if (!getC2BAllowedShortCodes(config).has(shortCode)){
             console.warn('[M-Pesa C2B] Confirmation rejected: business shortcode mismatch.');

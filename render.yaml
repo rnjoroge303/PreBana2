@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: prebana
+    runtime: node
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /
+  - type: cron
+    name: prebana-c2b-pull
+    runtime: node
+    schedule: "0 3 * * *"
+    buildCommand: npm install
+    startCommand: npm run cron:c2b-pull

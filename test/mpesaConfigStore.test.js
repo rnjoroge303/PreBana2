@@ -95,6 +95,8 @@ test("owner M-Pesa settings encrypt secrets and activate the configured Paybill"
         assert.equal((await dependencies.store.getActiveConfig()).accountType, "paybill");
         assert.equal((await dependencies.store.getActiveConfig()).consumerSecret, "merchant-consumer-secret");
         assert.equal((await dependencies.store.getActiveConfig()).c2bSandboxShortCode, "600999");
+        const firstCallbackToken = (await dependencies.store.getActiveConfig()).callbackToken;
+        assert.match(firstCallbackToken, /^[a-f0-9]{64}$/);
 
         await assert.rejects(
             dependencies.store.updateSettings({
@@ -120,6 +122,7 @@ test("owner M-Pesa settings encrypt secrets and activate the configured Paybill"
         assert.equal(preserved.credentialsConfigured, true);
         assert.equal((await dependencies.store.getActiveConfig()).consumerKey, "merchant-consumer-key");
         assert.equal((await dependencies.store.getActiveConfig()).accountType, "till");
+        assert.notEqual((await dependencies.store.getActiveConfig()).callbackToken, firstCallbackToken);
     } finally{
         dependencies.restore();
         for (const name of envNames){

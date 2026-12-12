@@ -120,3 +120,9 @@ The shop needs a live website, a MongoDB database for products, orders, and acco
 Before the owner saves M-Pesa settings, configure `MPESA_CONFIG_ENCRYPTION_KEY` in the hosting provider. It must be a private 32-byte key represented by 64 hexadecimal characters. Keep the same key in every deployment that uses the same database; changing or losing it makes saved M-Pesa credentials unreadable. The bootstrap administrator and owner administrator can manage these settings. `MPESA_SETTINGS_OWNER_EMAIL` can also designate another administrator.
 
 Keep deployment secrets in the hosting provider's private environment settings. For local development, use a local `.env` file and never commit it. Merchant M-Pesa settings are entered by the owner in the admin page and encrypted in MongoDB. Keep `MPESA_CALLBACK_URL`, `MPESA_C2B_CALLBACK_TOKEN`, and `MPESA_CONFIG_ENCRYPTION_KEY` in deployment configuration; these are callback/deployment secrets, not merchant account credentials. The example variable names are in [.env.example](./.env.example). After changing the app or its settings, test the sandbox and verify payment callbacks, receipts, reports, and image uploads before relying on the live shop.
+
+### Vercel and Render
+
+The app runs on Vercel or Render. Set `MONGODB_URI`, `MONGODB_DB_NAME`, `MPESA_CONFIG_ENCRYPTION_KEY`, `MPESA_CALLBACK_URL`, and `CRON_SECRET` on the selected host.
+
+For Vercel, the Hobby-safe C2B Pull reconciliation cron is in `vercel.json` and runs once daily. For Render, `render.yaml` includes the web service and the same daily cron service. The Render cron command is `npm run cron:c2b-pull`.
