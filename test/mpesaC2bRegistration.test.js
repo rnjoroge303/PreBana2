@@ -179,7 +179,6 @@ test("C2B URL registration returns exact HTTP and Daraja error data", async () =
             errorField: "ValidationURL"
         }
     });
-
     try{
         await assert.rejects(
             dependencies.registerC2BUrls(),
@@ -187,6 +186,33 @@ test("C2B URL registration returns exact HTTP and Daraja error data", async () =
                 && error.darajaHttpStatus === 503
                 && error.darajaData.errorCode === "500.001.1001"
                 && /HTTP 503.*500\.001\.1001.*Service is currently unreachable/.test(error.message)
+        );
+    } finally{
+        dependencies.restore();
+    }
+});
+
+test("C2B URL registration identifies already-registered URLs by Daraja code", async () => {
+    const dependencies = installRegistration({
+        environment: "production",
+        shortCode: "1455011",
+        consumerKey: "consumer-key",
+        consumerSecret: "consumer-secret"
+    }, {
+        status: 500,
+        data: {
+            errorCode: "500.003.1001",
+            errorMessage: "Service is currently unreachable. Please try again later."
+        }
+    });
+
+    try{
+        await assert.rejects(
+            dependencies.registerC2BUrls(),
+            (error) => error.statusCode === 409
+                && error.darajaHttpStatus === 500
+                && error.darajaData.errorCode === "500.003.1001"
+                && /already registered/.test(error.message)
         );
     } finally{
         dependencies.restore();

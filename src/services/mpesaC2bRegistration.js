@@ -116,6 +116,15 @@ async function registerC2BUrls(){
                 darajaData: data
             };
         }
+        if (responseCode === "500.003.1001"){
+            const alreadyRegisteredError = createRegistrationError(
+                "Safaricom reports that C2B URLs are already registered for this shortcode (HTTP 500, code 500.003.1001). Production URLs are normally one-time: verify or delete the existing registration in Daraja/Safaricom URL Management before trying again.",
+                409
+            );
+            alreadyRegisteredError.darajaHttpStatus = httpStatus;
+            alreadyRegisteredError.darajaData = data;
+            throw alreadyRegisteredError;
+        }
         const registrationError = createRegistrationError(
             `Safaricom rejected the C2B URL registration (HTTP ${httpStatus}, code ${responseCode || "unknown"}): ${responseMessage || "C2B URL registration failed."}`,
             502
