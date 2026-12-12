@@ -72,6 +72,9 @@ function flattenTransactions(response){
 
 async function registerPullTransactions(){
     const config = await mpesaConfigStore.getActiveConfig();
+    if (config.environment !== "production"){
+        throw createPullError("Pull Transactions is production-only. Register it only after configuring the live Production shortcode.", 400);
+    }
     const shortCode = getPullShortCode(config);
     const nominatedNumber = normalizeNominatedNumber(config.nominatedNumber);
     if (!/^\d{5,12}$/.test(shortCode)
@@ -158,6 +161,9 @@ async function registerPullTransactions(){
 
 async function syncPullTransactions(){
     const config = await mpesaConfigStore.getActiveConfig();
+    if (config.environment !== "production"){
+        throw createPullError("Pull Transactions is production-only. Configure Production before scheduling reconciliation.", 400);
+    }
     const shortCode = getPullShortCode(config);
     if (!/^\d{5,12}$/.test(shortCode) || !config.consumerKey || !config.consumerSecret){
         throw createPullError("Configure the Pull shortcode and Daraja credentials.", 400);

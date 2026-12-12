@@ -244,7 +244,7 @@ test("sandbox C2B registration uses the configured C2B shortcode override", asyn
 
     try{
         const result = await dependencies.registerC2BUrls();
-        assert.equal(dependencies.request.url, "https://sandbox.safaricom.co.ke/mpesa/c2b/v1/registerurl");
+        assert.equal(dependencies.request.url, "https://sandbox.safaricom.co.ke/mpesa/c2b/v2/registerurl");
         assert.equal(dependencies.request.body.ShortCode, "600999");
         assert.equal(result.shortCode, "600999");
     } finally{
@@ -270,23 +270,19 @@ test("sandbox C2B registration defaults to shortcode 600984 when no override is 
     }
 });
 
-test("sandbox C2B registration falls back to v2 only when v1 is unavailable", async () => {
+test("sandbox C2B registration uses v2 only", async () => {
     const dependencies = installRegistration({
         accountType: "paybill",
         environment: "sandbox",
         shortCode: "174379",
         consumerKey: "consumer-key",
         consumerSecret: "consumer-secret"
-    }, [
-        { data: { ResponseCode: "404", ResponseDescription: "Not Found" } },
-        { data: { ResponseCode: "0", ResponseDescription: "Success" } }
-    ]);
+    }, { data: { ResponseCode: "0", ResponseDescription: "Success" } });
 
     try{
         const result = await dependencies.registerC2BUrls();
-        assert.equal(dependencies.requests.length, 2);
-        assert.equal(dependencies.requests[0].url, "https://sandbox.safaricom.co.ke/mpesa/c2b/v1/registerurl");
-        assert.equal(dependencies.requests[1].url, "https://sandbox.safaricom.co.ke/mpesa/c2b/v2/registerurl");
+        assert.equal(dependencies.requests.length, 1);
+        assert.equal(dependencies.requests[0].url, "https://sandbox.safaricom.co.ke/mpesa/c2b/v2/registerurl");
         assert.equal(result.endpoint, "/mpesa/c2b/v2/registerurl");
     } finally{
         dependencies.restore();

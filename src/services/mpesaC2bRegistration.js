@@ -79,9 +79,7 @@ async function registerC2BUrls(){
         );
     }
 
-    const registerPaths = environment === "production"
-        ? ["/mpesa/c2b/v2/registerurl"]
-        : ["/mpesa/c2b/v1/registerurl", "/mpesa/c2b/v2/registerurl"];
+    const registerPaths = ["/mpesa/c2b/v2/registerurl"];
 
     for (let index = 0; index < registerPaths.length; index += 1){
         let response;
