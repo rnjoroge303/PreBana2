@@ -29,7 +29,11 @@ async function registerC2B(req, res, next){
         return res.json({ success: true, registration });
     } catch(error){
         if (error.statusCode){
-            return res.status(error.statusCode).json({ error: error.message });
+            return res.status(error.statusCode).json({
+                error: error.message,
+                darajaHttpStatus: error.darajaHttpStatus || null,
+                darajaData: error.darajaData || null
+            });
         }
         return next(error);
     }

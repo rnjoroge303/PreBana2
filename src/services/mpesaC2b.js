@@ -19,6 +19,49 @@ function getC2BAllowedShortCodes(config){
     return shortCodes;
 }
 
+function buildC2BCallbackUrls(callbackUrl, callbackToken){
+    let callbackBase;
+    try{
+        callbackBase = new URL(String(callbackUrl || "").trim());
+    } catch{
+        throw new Error("Configure MPESA_CALLBACK_URL with the public HTTPS address of this app.");
+    }
+    if (callbackBase.protocol !== "https:"){
+        throw new Error("MPESA_CALLBACK_URL must use HTTPS to register C2B callbacks.");
+    }
+    if (!callbackToken){
+        throw new Error("Save M-Pesa settings before registering C2B URLs.");
+    }
+
+    const restrictedWords = ["mpesa", "safaricom", "exec", "sql", "query", "cmd", "delete", "update"];
+    const validationUrl = new URL(
+        `/api/c2b/validation/${encodeURIComponent(callbackToken)}`,
+        callbackBase.origin
+    );
+    const confirmationUrl = new URL(
+        `/api/c2b/confirmation/${encodeURIComponent(callbackToken)}`,
+        callbackBase.origin
+    );
+    for (const url of [validationUrl, confirmationUrl]){
+        if (!/^https:\/\//.test(url.toString())
+            || url.pathname.includes("//")
+            || url.toString().includes("https://-")){
+            throw new Error("C2B callback URL is malformed.");
+        }
+        const blocked = restrictedWords.find((word) => (
+            url.hostname.toLowerCase().includes(word)
+            || url.pathname.toLowerCase().includes(word)
+        ));
+        if (blocked){
+            throw new Error(`C2B callback URL contains the restricted '${blocked}' word.`);
+        }
+    }
+    return {
+        validationUrl: validationUrl.toString(),
+        confirmationUrl: confirmationUrl.toString()
+    };
+}
+
 function getC2BCallbackToken(config){
     const secret = String(
         typeof config === "object" && config?.callbackToken
@@ -42,6 +85,7 @@ function isValidC2BCallbackToken(value, config){
 }
 
 module.exports = {
+    buildC2BCallbackUrls,
     getC2BAllowedShortCodes,
     getC2BCallbackToken,
     getC2BShortCode,

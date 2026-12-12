@@ -1,7 +1,7 @@
 const axios = require("axios");
 const { getMpesaAccessToken } = require("../middleware/authMpesa");
 const mpesaConfigStore = require("../models/mpesaConfigStore");
-const { getC2BCallbackToken, getC2BShortCode } = require("./mpesaC2b");
+const { buildC2BCallbackUrls, getC2BCallbackToken, getC2BShortCode } = require("./mpesaC2b");
 
 function createRegistrationError(message, statusCode){
     const error = new Error(message);
@@ -9,13 +9,26 @@ function createRegistrationError(message, statusCode){
     return error;
 }
 
-function isEndpointVersionUnavailable(error, response){
-    const status = Number(error.response?.status || response?.status);
-    const responseCode = Number(
-        error.response?.data?.ResponseCode
-        || response?.data?.ResponseCode
-    );
-    return [404, 405].includes(status) || [404, 405].includes(responseCode);
+function createDarajaError(error, fallbackMessage){
+    const status = error.response?.status;
+    const data = error.response?.data;
+    const dataCode = data?.errorCode
+        || data?.errorCode
+        || data?.ResponseCode
+        || data?.ResponseStatus
+        || data?.["Response Status"];
+    const responseMessage = data?.errorMessage
+        || data?.errorDescription
+        || data?.ResponseDescription
+        || data?.["Response Description"]
+        || data?.message;
+    const message = responseMessage
+        ? `Safaricom rejected the C2B URL registration (HTTP ${status || "unknown"}, code ${dataCode || "unknown"}): ${String(responseMessage).slice(0, 240)}`
+        : `Safaricom rejected the C2B URL registration (HTTP ${status || "unknown"}, code ${dataCode || "unknown"}): ${fallbackMessage}`;
+    const registrationError = createRegistrationError(message, 502);
+    registrationError.darajaHttpStatus = status || null;
+    registrationError.darajaData = data && typeof data === "object" ? data : null;
+    return registrationError;
 }
 
 async function registerC2BUrls(){
@@ -25,14 +38,11 @@ async function registerC2BUrls(){
         throw createRegistrationError("Configure MPESA_C2B_CALLBACK_TOKEN or save M-Pesa settings before registering C2B URLs.", 400);
     }
 
-    let callbackBase;
+    let callbackUrls;
     try{
-        callbackBase = new URL(String(process.env.MPESA_CALLBACK_URL || ""));
-    } catch{
-        throw createRegistrationError("Configure MPESA_CALLBACK_URL with the public HTTPS address of this app.", 400);
-    }
-    if (callbackBase.protocol !== "https:"){
-        throw createRegistrationError("MPESA_CALLBACK_URL must use HTTPS to register C2B callbacks.", 400);
+        callbackUrls = buildC2BCallbackUrls(process.env.MPESA_CALLBACK_URL, callbackToken);
+    } catch(error){
+        throw createRegistrationError(error.message, 400);
     }
 
     const shortCode = getC2BShortCode(config);
@@ -45,20 +55,11 @@ async function registerC2BUrls(){
     const baseUrl = environment === "production"
         ? "https://api.safaricom.co.ke"
         : "https://sandbox.safaricom.co.ke";
-    const validationUrl = new URL(
-        `/api/c2b/validation/${encodeURIComponent(callbackToken)}`,
-        callbackBase.origin
-    );
-    const confirmationUrl = new URL(
-        `/api/c2b/confirmation/${encodeURIComponent(callbackToken)}`,
-        callbackBase.origin
-    );
-
     const payload = {
         ShortCode: shortCode,
         ResponseType: "Completed",
-        ValidationURL: validationUrl.toString(),
-        ConfirmationURL: confirmationUrl.toString()
+        ValidationURL: callbackUrls.validationUrl,
+        ConfirmationURL: callbackUrls.confirmationUrl
     };
 
     let accessToken;
@@ -79,60 +80,53 @@ async function registerC2BUrls(){
         );
     }
 
-    const registerPaths = ["/mpesa/c2b/v2/registerurl"];
-
-    for (let index = 0; index < registerPaths.length; index += 1){
-        let response;
-        try{
-            response = await axios.post(
-                `${baseUrl}${registerPaths[index]}`,
-                payload,
-                {
-                    headers: {
-                        Authorization: `Bearer ${accessToken}`,
-                        "Content-Type": "application/json"
-                    },
-                    timeout: 15000
-                }
-            );
-            if (String(response.data?.ResponseCode) !== "0"){
-                if (index < registerPaths.length - 1
-                    && [404, 405].includes(Number(response.data?.ResponseCode))){
-                    continue;
-                }
-                throw createRegistrationError(
-                    String(response.data?.ResponseDescription || "Safaricom did not accept the C2B URL registration."),
-                    502
-                );
+    const registerPath = "/mpesa/c2b/v2/registerurl";
+    try{
+        const response = await axios.post(
+            `${baseUrl}${registerPath}`,
+            payload,
+            {
+                headers: {
+                    Authorization: `Bearer ${accessToken}`,
+                    "Content-Type": "application/json"
+                },
+                timeout: 15000,
+                validateStatus: () => true
             }
+        );
+        const httpStatus = Number(response.status ?? 200);
+        const data = response.data && typeof response.data === "object" ? response.data : {};
+        const responseCode = String(data.ResponseCode ?? data.errorCode ?? data.ResponseStatus ?? data["Response Status"] ?? "");
+        const responseMessage = String(
+            data.ResponseDescription
+            || data["Response Description"]
+            || data.errorMessage
+            || data.errorDescription
+            || data.message
+            || ""
+        );
+        if (httpStatus >= 200 && httpStatus < 300 && (responseCode === "0" || responseCode === "")){
             return {
                 environment,
                 shortCode,
-                responseDescription: String(response.data?.ResponseDescription || "C2B URLs registered."),
-                requestId: String(
-                    response.data?.OriginatorCoversationID
-                    || response.data?.OriginatorConversationID
-                    || ""
-                ),
-                endpoint: registerPaths[index]
+                responseDescription: responseMessage || "C2B URLs registered.",
+                requestId: String(data.OriginatorCoversationID || data.OriginatorConversationID || ""),
+                endpoint: registerPath,
+                darajaHttpStatus: httpStatus,
+                darajaData: data
             };
-        } catch(error){
-            if (error.statusCode) throw error;
-            if (index < registerPaths.length - 1 && isEndpointVersionUnavailable(error, response)){
-                continue;
-            }
-            const responseMessage = error.response?.data?.errorMessage
-                || error.response?.data?.ResponseDescription;
-            throw createRegistrationError(
-                responseMessage
-                    ? `Safaricom rejected the C2B URL registration: ${String(responseMessage).slice(0, 240)}`
-                    : "Could not register C2B URLs with Safaricom. Check the Daraja credentials and environment.",
-                502
-            );
         }
+        const registrationError = createRegistrationError(
+            `Safaricom rejected the C2B URL registration (HTTP ${httpStatus}, code ${responseCode || "unknown"}): ${responseMessage || "C2B URL registration failed."}`,
+            502
+        );
+        registrationError.darajaHttpStatus = httpStatus;
+        registrationError.darajaData = data;
+        throw registrationError;
+    } catch(error){
+        if (error.statusCode) throw error;
+        throw createDarajaError(error, "Could not register C2B URLs. Check the callback host and Safaricom service.");
     }
-
-    throw createRegistrationError("No supported Safaricom C2B registration endpoint is available.", 502);
 }
 
 module.exports = { registerC2BUrls };

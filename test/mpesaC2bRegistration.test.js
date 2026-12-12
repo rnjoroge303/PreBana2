@@ -165,6 +165,34 @@ test("C2B URL registration uses the database callback token and rejects Safarico
     }
 });
 
+test("C2B URL registration returns exact HTTP and Daraja error data", async () => {
+    const dependencies = installRegistration({
+        environment: "sandbox",
+        shortCode: "600984",
+        consumerKey: "consumer-key",
+        consumerSecret: "consumer-secret"
+    }, {
+        status: 503,
+        data: {
+            errorCode: "500.001.1001",
+            errorMessage: "Service is currently unreachable",
+            errorField: "ValidationURL"
+        }
+    });
+
+    try{
+        await assert.rejects(
+            dependencies.registerC2BUrls(),
+            (error) => error.statusCode === 502
+                && error.darajaHttpStatus === 503
+                && error.darajaData.errorCode === "500.001.1001"
+                && /HTTP 503.*500\.001\.1001.*Service is currently unreachable/.test(error.message)
+        );
+    } finally{
+        dependencies.restore();
+    }
+});
+
 test("C2B URL registration identifies an access-token service failure separately", async () => {
     const tokenError = new Error("Safaricom token service unavailable");
     tokenError.response = {

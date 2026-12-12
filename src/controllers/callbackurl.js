@@ -126,13 +126,6 @@ async function handleMpesaCallback(req, res) {
 
 async function handleMpesaC2BConfirmation(req, res){
     console.info('[M-Pesa C2B] Confirmation callback received.');
-    const transaction = req.body;
-    const receipt = String(transaction?.TransID || '').trim().toUpperCase();
-    const amount = Number(transaction?.TransAmount);
-    if (!/^[A-Z0-9]{6,20}$/.test(receipt) || !Number.isFinite(amount) || amount <= 0){
-        console.warn('[M-Pesa C2B] Confirmation rejected: receipt or amount is missing or invalid.');
-        return res.status(400).json({ ResultCode: 1, ResultDesc: 'A valid transaction receipt and positive amount are required.' });
-    }
     try{
         const config = await mpesaConfigStore.getActiveConfig();
         const callbackToken = getC2BCallbackToken(config);
@@ -144,6 +137,13 @@ async function handleMpesaC2BConfirmation(req, res){
                     ? 'Unauthorized callback.'
                     : 'C2B callback token is not configured.'
             });
+        }
+        const transaction = req.body;
+        const receipt = String(transaction?.TransID || '').trim().toUpperCase();
+        const amount = Number(transaction?.TransAmount);
+        if (!/^[A-Z0-9]{6,20}$/.test(receipt) || !Number.isFinite(amount) || amount <= 0){
+            console.warn('[M-Pesa C2B] Confirmation rejected: receipt or amount is missing or invalid.');
+            return res.status(400).json({ ResultCode: 1, ResultDesc: 'A valid transaction receipt and positive amount is required.' });
         }
         const shortCode = String(transaction?.BusinessShortCode || '').trim();
         if (!getC2BAllowedShortCodes(config).has(shortCode)){
