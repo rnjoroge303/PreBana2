@@ -33,8 +33,9 @@
             <label class="fieldLabel" id="mpesaTillField">Till number
                 <input class="formControl" name="tillNumber" inputmode="numeric" pattern="[0-9]{5,12}" maxlength="12">
             </label>
-            <label class="fieldLabel">Nominated Safaricom MSISDN
-                <input class="formControl" name="nominatedNumber" inputmode="numeric" maxlength="12" placeholder="2547XXXXXXXX">
+            <label class="fieldLabel">M-Pesa phone number registered for this business
+                <input class="formControl" name="nominatedNumber" inputmode="numeric" maxlength="12" placeholder="0797510626 or 254797510626">
+                <small>Enter the Safaricom phone number shown for this Paybill/Till in the M-Pesa organization account. This is used only when registering payment recovery (Pull Transactions).</small>
             </label>
         </div>
         <p class="panelDescription" id="mpesaAccountHelp">For Buy Goods, enter Safaricom's Store / Head Office shortcode as the business shortcode, and enter the customer-facing Till number separately.</p>
@@ -56,6 +57,7 @@
     <div class="c2bRegistration">
         <h3>Customer-to-Business (C2B) payments</h3>
         <p class="panelDescription">Register Safaricom confirmation URLs so payments customers make from M-Pesa App, USSD, or SIM Toolkit are saved for staff to verify and redeem.</p>
+        <p class="storageNote"><strong>Before registering:</strong> save the M-Pesa phone number registered for this business in the field above. Safaricom calls this the nominated MSISDN. Use the phone shown in the shortcode's organization/KYC details.</p>
         <p class="storageNote">Sandbox C2B uses Daraja's test shortcode 600984 unless the optional override above is set; production uses the configured Store / Head Office business shortcode, not the customer-facing Till number. New registrations use path-token callback URLs. This changes previously registered query-token URLs: keep the legacy callback routes available until Safaricom resets and re-registers Production URLs. Registration also requires the public HTTPS host in <code>MPESA_CALLBACK_URL</code> and the private <code>MPESA_C2B_CALLBACK_TOKEN</code>. Production URL registration is normally one-time. If Safaricom reports that URLs are already registered, do not keep retrying; ask Safaricom to verify the existing URLs or reset them before changing registration. Validation fallback is set to Completed.</p>
         <button class="secondaryAction" id="registerC2bUrls" type="button">Register C2B URLs with Safaricom</button>
         <button class="secondaryAction" id="registerC2bPull" type="button">Register Pull Transactions with Safaricom</button>
@@ -156,6 +158,22 @@
         });
 
         registerButton.addEventListener("click", async () => {
+            const nominatedNumber = String(form.elements.nominatedNumber.value || "").trim();
+            if (!nominatedNumber){
+                feedback.textContent = "Enter the M-Pesa phone number registered for this business before registering C2B.";
+                feedback.classList.add("formFeedbackError");
+                form.elements.nominatedNumber.focus();
+                return;
+            }
+            const normalizedNominatedNumber = nominatedNumber.startsWith("0")
+                ? `254${nominatedNumber.slice(1)}`
+                : nominatedNumber;
+            if (!/^254[17]\d{8}$/.test(normalizedNominatedNumber)){
+                feedback.textContent = "Enter a valid Safaricom M-Pesa phone number, such as 0797510626 or 254797510626.";
+                feedback.classList.add("formFeedbackError");
+                form.elements.nominatedNumber.focus();
+                return;
+            }
             if (!window.confirm("Register C2B callback URLs for the currently configured shortcode and environment? New URLs use a path token. Safaricom may require support to remove an existing registration before you can change these URLs.")){
                 return;
             }
