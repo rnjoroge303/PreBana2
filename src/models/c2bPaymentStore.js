@@ -79,6 +79,12 @@ async function recordPayment(payment){
         { $setOnInsert: document },
         { upsert: true }
     );
+    const unifiedCollection = (await getDb()).collection("mpesaPayments");
+    await unifiedCollection.updateOne(
+        { _id: receipt },
+        { $setOnInsert: { ...document, source: "c2b" } },
+        { upsert: true }
+    );
     return collection.findOne({ _id: receipt });
 }
 
@@ -220,7 +226,16 @@ async function redeemPayment(receipt, phone, amount, orderId){
             redeemedBy
         }
     });
-    return result.matchedCount ? collection.findOne({ _id: normalizedReceipt }) : null;
+    if (!result.matchedCount) return null;
+    const payment = await collection.findOne({ _id: normalizedReceipt });
+    if (payment){
+        const redeemedAt = payment.redeemedAt;
+        await (await getDb()).collection("mpesaPayments").updateOne(
+            { _id: normalizedReceipt },
+            { $set: { redeemedAt, redeemedBy } }
+        );
+    }
+    return payment;
 }
 
 async function redeemPaymentByReceipt(receipt, amount, orderId){
@@ -244,13 +259,28 @@ async function redeemPaymentByReceipt(receipt, amount, orderId){
             redeemedBy
         }
     });
-    return result.matchedCount ? collection.findOne({ _id: normalizedReceipt }) : null;
+    if (!result.matchedCount) return null;
+    const payment = await collection.findOne({ _id: normalizedReceipt });
+    if (payment){
+        await (await getDb()).collection("mpesaPayments").updateOne(
+            { _id: normalizedReceipt },
+            { $set: { redeemedAt: payment.redeemedAt, redeemedBy } }
+        );
+    }
+    return payment;
 }
 
 async function releasePayment(receipt, orderId){
     const collection = await getPaymentsCollection();
+    const normalizedReceipt = normalizeReceipt(receipt);
     await collection.updateOne({
-        _id: normalizeReceipt(receipt),
+        _id: normalizedReceipt,
+        redeemedBy: String(orderId)
+    }, {
+        $set: { redeemedAt: null, redeemedBy: null }
+    });
+    await (await getDb()).collection("mpesaPayments").updateOne({
+        _id: normalizedReceipt,
         redeemedBy: String(orderId)
     }, {
         $set: { redeemedAt: null, redeemedBy: null }

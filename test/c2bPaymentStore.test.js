@@ -38,7 +38,7 @@ function installPaymentStores(){
     };
 }
 
-test("C2B and STK payments are written to separate MongoDB collections", async () => {
+test("C2B and STK payments are available in the unified payment collection", async () => {
     const dependencies = installPaymentStores();
     try{
         const stkPayment = await dependencies.paymentStore.recordPayment({
@@ -54,7 +54,7 @@ test("C2B and STK payments are written to separate MongoDB collections", async (
         });
 
         assert.ok(await dependencies.collections.get("mpesaPayments").findOne({ _id: stkPayment.receipt }));
-        assert.equal(await dependencies.collections.get("mpesaPayments").findOne({ _id: c2bPayment.receipt }), null);
+        assert.ok(await dependencies.collections.get("mpesaPayments").findOne({ _id: c2bPayment.receipt }));
         assert.ok(await dependencies.collections.get("c2bPayments").findOne({ _id: c2bPayment.receipt }));
         assert.equal(await dependencies.collections.get("c2bPayments").findOne({ _id: stkPayment.receipt }), null);
     } finally{

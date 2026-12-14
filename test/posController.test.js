@@ -93,7 +93,7 @@ function installPosDependencies(stkResponse = {}) {
         },
         async listPayments({ page = 1, phone, receipt } = {}) {
             const matches = [...payments.values()]
-                .filter((payment) => payment.source === "stk"
+                .filter((payment) => ["stk", "c2b"].includes(payment.source)
                     && (!phone || payment.phone === phone)
                     && (!receipt || payment.receipt === receipt))
                 .sort((left, right) => String(right.paidAt || "").localeCompare(String(left.paidAt || "")));

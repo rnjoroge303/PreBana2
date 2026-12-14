@@ -69,7 +69,7 @@ Changing these settings affects **new STK prompts** only. It does not move money
 
 Safaricom may reject another registration if URLs are already attached to the shortcode. Contact Safaricom to remove an existing registration before changing registered URLs. For an in-store sale already paid by C2B, staff can enter the payer phone to use the newest unused matching payment or enter an exact receipt code to redeem a specific payment once. The POS also lists received C2B payments, including their redemption status.
 
-C2B payments are stored in the dedicated `c2bPayments` collection; STK payments remain in `mpesaPayments`. Before deploying this collection change, run `npm run migrate:c2b` with the production MongoDB connection configured. The migration is safe to rerun and copies existing C2B records, including redemption status, while retaining the original records as a rollback copy.
+C2B and website/STK payments are presented together in the POS as one received-payment list and are stored in the unified `mpesaPayments` collection. New C2B confirmations are also mirrored to the dedicated `c2bPayments` collection for compatibility and rollback. Before deployment, run `npm run migrate:c2b` with the production MongoDB connection configured. The migration is safe to rerun and copies existing C2B records, including redemption status, into the unified collection while retaining the original records.
 
 ### C2B callback verification checklist
 

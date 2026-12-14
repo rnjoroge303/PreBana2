@@ -25,7 +25,7 @@ test("legacy C2B migration is repeatable and preserves redemption state and sour
     assert.equal(migratedPayment.redeemedAt, "2026-12-09T11:00:00.000Z");
     assert.equal(migratedPayment.redeemedBy, "sale-1");
 
-    assert.deepEqual(await migrateLegacyC2bPayments(db), { copiedCount: 1 });
+    assert.deepEqual(await migrateLegacyC2bPayments(db), { copiedCount: 2 });
     assert.equal(await c2bCollection.countDocuments({}), 1);
     assert.equal(await legacyCollection.countDocuments({ source: "c2b" }), 1);
 });
