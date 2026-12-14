@@ -487,6 +487,34 @@ function isValidDateKey(value){
     return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
 }
 
+function resolveSalesReportRange(query){
+    const today = dateKeyInNairobi(new Date()) || new Date().toISOString().slice(0, 10);
+    const [year, month, day] = today.split("-").map(Number);
+    const todayDate = new Date(Date.UTC(year, month - 1, day));
+    const addDays = (date, days) => new Date(date.getTime() + days * 86400000);
+    const key = (date) => date.toISOString().slice(0, 10);
+
+    if (query.date && isValidDateKey(String(query.date))){
+        const date = String(query.date);
+        return { range: "1day", start: date, end: date, label: date };
+    }
+    if (query.startDate && query.endDate){
+        const start = String(query.startDate);
+        const end = String(query.endDate);
+        if (isValidDateKey(start) && isValidDateKey(end) && start <= end){
+            return { range: "custom", start, end, label: `${start} to ${end}` };
+        }
+    }
+    const range = String(query.range || "1day");
+    if (range === "1week"){
+        return { range, start: key(addDays(todayDate, -6)), end: today, label: "1 week" };
+    }
+    if (range === "1month"){
+        return { range, start: key(addDays(todayDate, -29)), end: today, label: "1 month" };
+    }
+    return { range: "1day", start: today, end: today, label: "1 day" };
+}
+
 function paymentType(order){
     const method = String(order.paymentMethod || "").toLowerCase();
     if (method.includes("cash")){
@@ -500,9 +528,11 @@ function paymentType(order){
 
 async function getDailySalesReport(req, res, next){
     try{
-        const requestedDate = String(req.query.date || dateKeyInNairobi(new Date()));
-        if (!isValidDateKey(requestedDate)){
-            return res.status(400).json({ error: "Choose a valid report date." });
+        const requestedRange = resolveSalesReportRange(req.query);
+        if (req.query.startDate || req.query.endDate){
+            if (requestedRange.range !== "custom"){
+                return res.status(400).json({ error: "Choose a valid start and end date." });
+            }
         }
         res.set("Cache-Control", "no-store");
         const orders = await orderStore.readOrders();
@@ -525,7 +555,10 @@ async function getDailySalesReport(req, res, next){
                         : "—"
                 };
             })
-            .filter((sale) => dateKeyInNairobi(sale.paidAt) === requestedDate)
+            .filter((sale) => {
+                const key = dateKeyInNairobi(sale.paidAt);
+                return key >= requestedRange.start && key <= requestedRange.end;
+            })
             .sort((left, right) => String(right.paidAt).localeCompare(String(left.paidAt)));
 
         const summary = {
@@ -561,7 +594,10 @@ async function getDailySalesReport(req, res, next){
             }
         }
         return res.json({
-            date: requestedDate,
+            date: requestedRange.label,
+            startDate: requestedRange.start,
+            endDate: requestedRange.end,
+            range: requestedRange.range,
             timezone: "Africa/Nairobi",
             summary,
             sellers: [...sellers.values()].sort((left, right) => right.revenue - left.revenue),
@@ -582,9 +618,11 @@ function cleanPdfText(value){
 async function downloadDailySalesReportPdf(req, res, next){
     try{
         res.set("Cache-Control", "no-store");
-        const requestedDate = String(req.query.date || dateKeyInNairobi(new Date()));
-        if (!isValidDateKey(requestedDate)){
-            return res.status(400).json({ error: "Choose a valid report date." });
+        const requestedRange = resolveSalesReportRange(req.query);
+        if (req.query.startDate || req.query.endDate){
+            if (requestedRange.range !== "custom"){
+                return res.status(400).json({ error: "Choose a valid start and end date." });
+            }
         }
         const orders = await orderStore.readOrders();
         const sales = orders
@@ -599,7 +637,10 @@ async function downloadDailySalesReportPdf(req, res, next){
                     ? String(order.soldBy?.email || order.soldBy?.userId || "Unknown")
                     : "—"
             }))
-            .filter((sale) => dateKeyInNairobi(sale.paidAt) === requestedDate)
+            .filter((sale) => {
+                const key = dateKeyInNairobi(sale.paidAt);
+                return key >= requestedRange.start && key <= requestedRange.end;
+            })
             .sort((left, right) => String(right.paidAt).localeCompare(String(left.paidAt)));
 
         const summary = sales.reduce((totals, sale) => {
@@ -624,7 +665,7 @@ async function downloadDailySalesReportPdf(req, res, next){
         });
 
         const document = new PDFDocument({ size: "A4", margin: 42, info: {
-            Title: `PreBana Daily Sales Report - ${requestedDate}`,
+            Title: `PreBana Sales Report - ${requestedRange.label}`,
             Subject: "Confirmed sales report",
             Author: "PreBana Cosmetics"
         }});
@@ -636,7 +677,9 @@ async function downloadDailySalesReportPdf(req, res, next){
                 const pdf = Buffer.concat(chunks);
                 res
                     .type("application/pdf")
-                    .attachment(`PreBana-Daily-Sales-Report-${requestedDate}.pdf`)
+                    .attachment(requestedRange.start === requestedRange.end
+                        ? `PreBana-Daily-Sales-Report-${requestedRange.start}.pdf`
+                        : `PreBana-Sales-Report-${requestedRange.start}-to-${requestedRange.end}.pdf`)
                     .send(pdf);
                 resolve();
             });
@@ -644,10 +687,10 @@ async function downloadDailySalesReportPdf(req, res, next){
             document.font("Helvetica-Bold").fontSize(18).fillColor("#17372f")
                 .text("PREBANA COSMETICS", { align: "center"});
             document.moveDown(0.25);
-            document.fontSize(13).text("DAILY SALES REPORT", { align: "center"});
+            document.fontSize(13)            .text(requestedRange.range === "1day" ? "DAILY SALES REPORT" : "SALES REPORT", { align: "center"});
             document.moveDown(0.35);
             document.font("Helvetica").fontSize(10).fillColor("#444444")
-                .text(`Report date: ${requestedDate}`, { align: "center"});
+                .text(`Report period: ${requestedRange.start === requestedRange.end ? requestedRange.start : `${requestedRange.start} to ${requestedRange.end}`}`, { align: "center"});
             document.text("Timezone: Africa/Nairobi", { align: "center"});
             document.moveDown();
 
@@ -664,7 +707,7 @@ async function downloadDailySalesReportPdf(req, res, next){
             document.font("Helvetica-Bold").fontSize(11).text("TRANSACTIONS");
             document.moveDown(0.25);
             if (!sales.length){
-                document.font("Helvetica").fontSize(10).text("No paid sales for this date.");
+                document.font("Helvetica").fontSize(10).text("No paid sales for this period.");
             } else {
                 for (const sale of sales){
                     const paidTime = new Date(sale.paidAt).toLocaleString("en-KE", {

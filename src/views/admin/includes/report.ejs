@@ -4,7 +4,23 @@
 		<h2>Reports</h2>
 		<p class="panelDescription">Store performance from confirmed payments and order records.</p>
 	</div>
-	<span class="secondaryAction staticAction">Last 30 days</span>
+	<form class="dailyReportActions" id="ownerReportRangeForm" method="get" action="/pre/admin">
+		<label class="dailyDateField">Report range
+			<select class="formControl" id="ownerReportRange" name="range">
+				<option value="1day" <%= reports.range === "1day" ? "selected" : "" %>>1 day</option>
+				<option value="1week" <%= reports.range === "1week" ? "selected" : "" %>>1 week</option>
+				<option value="1month" <%= reports.range === "1month" ? "selected" : "" %>>1 month</option>
+				<option value="custom" <%= reports.range === "custom" ? "selected" : "" %>>Custom date range</option>
+			</select>
+		</label>
+		<label class="dailyDateField" id="ownerReportStartField" <%= reports.range === "custom" ? "" : "hidden" %>>Start date
+			<input type="date" name="startDate" id="ownerReportStart" value="<%= reports.range === "custom" ? reports.rangeStart : "" %>">
+		</label>
+		<label class="dailyDateField" id="ownerReportEndField" <%= reports.range === "custom" ? "" : "hidden" %>>End date
+			<input type="date" name="endDate" id="ownerReportEnd" value="<%= reports.range === "custom" ? reports.rangeEnd : "" %>">
+		</label>
+		<button class="primaryAction" type="submit">Apply range</button>
+	</form>
 </div>
 <div class="reportMetrics">
 	<article class="metricCard">
@@ -12,7 +28,7 @@
 				<%= reports.revenueChange===null ? "New" : `${reports.revenueChange> 0 ? "+" :
 					""}${reports.revenueChange}%` %>
 			</span></div><strong class="metricValue">KSh <%= Number(reports.revenue).toLocaleString("en-KE") %></strong>
-		<p>Compared with the previous 30 days</p>
+		<p>Compared with the previous <%= reports.rangeLabel %></p>
 	</article>
 	<article class="metricCard">
 		<div class="metricTop"><span>Paid orders</span><span class="reportChange">
@@ -72,3 +88,30 @@
 </div>
 <p class="storageNote">Revenue includes paid orders only. Unconfirmed, failed, and cancelled payments are excluded.</p>
 <%- include("dailySales") %>
+<script>
+	(() => {
+		const rangeSelect = document.getElementById("ownerReportRange");
+		const startField = document.getElementById("ownerReportStartField");
+		const endField = document.getElementById("ownerReportEndField");
+		const startInput = document.getElementById("ownerReportStart");
+		const endInput = document.getElementById("ownerReportEnd");
+		const form = document.getElementById("ownerReportRangeForm");
+		if (!rangeSelect || !form) return;
+
+		function updateCustomFields(){
+			const custom = rangeSelect.value === "custom";
+			startField.hidden = !custom;
+			endField.hidden = !custom;
+			startInput.required = custom;
+			endInput.required = custom;
+		}
+
+		rangeSelect.addEventListener("change", updateCustomFields);
+		form.addEventListener("submit", (event) => {
+			event.preventDefault();
+			const params = new URLSearchParams(new FormData(form));
+			window.location.href = `${form.action}?${params.toString()}#reports`;
+		});
+		updateCustomFields();
+	})();
+</script>

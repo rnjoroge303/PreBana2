@@ -1,0 +1,23 @@
+POST https://prebanacosmetics.vercel.app/api/c2b/confirmation/e5c40da4def47e22134eefda0c5166d084e4efa06f8c8b12ce0f635b519b3da0
+Content-Type: application/json
+Accept: application/json
+
+{
+  "TransID": "ULC736ELFY",
+  "TransAmount": "2.00",
+  "BusinessShortCode": "1455011",
+  "BillRefNumber": ""
+}
+
+###
+
+POST https://prebanacosmetics.vercel.app/api/c2b/validation/e5c40da4def47e22134eefda0c5166d084e4efa06f8c8b12ce0f635b519b3da0
+Content-Type: application/json
+Accept: application/json
+
+{
+  "TransID": "ULC736ELFY",
+  "TransAmount": "50.00",
+  "BusinessShortCode": "1455011",
+  "BillRefNumber": ""
+}

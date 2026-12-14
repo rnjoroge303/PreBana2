@@ -5,6 +5,58 @@ const shippingStore = require("../models/shippingStore");
 const { STAFF_PERMISSION_OPTIONS } = require("../services/staffPermissions");
 const { isMpesaSettingsOwner, isSuperAdmin } = require("../middleware/auth");
 
+function isValidDateKey(value){
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value))){
+        return false;
+    }
+    const [year, month, day] = String(value).split("-").map(Number);
+    const date = new Date(Date.UTC(year, month - 1, day));
+    return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
+
+function dateKeyInNairobi(value){
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())){
+        return null;
+    }
+    const parts = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Africa/Nairobi",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit"
+    }).formatToParts(date);
+    const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+    return `${values.year}-${values.month}-${values.day}`;
+}
+
+function resolveReportRange(query){
+    const today = dateKeyInNairobi(new Date()) || new Date().toISOString().slice(0, 10);
+    const [year, month, day] = today.split("-").map(Number);
+    const todayDate = new Date(Date.UTC(year, month - 1, day));
+    const addDays = (date, days) => new Date(date.getTime() + days * 24 * 60 * 60 * 1000);
+    const key = (date) => date.toISOString().slice(0, 10);
+    const range = String(query.range || "1month");
+
+    if (range === "1day"){
+        return { range, start: today, end: today, label: "1 day", previousStart: key(addDays(todayDate, -1)), previousEnd: key(addDays(todayDate, -1)) };
+    }
+    if (range === "1week"){
+        return { range, start: key(addDays(todayDate, -6)), end: today, label: "1 week", previousStart: key(addDays(todayDate, -13)), previousEnd: key(addDays(todayDate, -7)) };
+    }
+    if (range === "custom"){
+        const start = String(query.startDate || "");
+        const end = String(query.endDate || "");
+        if (isValidDateKey(start) && isValidDateKey(end) && start <= end){
+            const startDate = new Date(`${start}T00:00:00.000Z`);
+            const duration = Math.round((new Date(`${end}T00:00:00.000Z`).getTime() - startDate.getTime()) / 86400000) + 1;
+            const previousEnd = addDays(startDate, -1);
+            const previousStart = addDays(previousEnd, -(duration - 1));
+            return { range, start, end, label: `${start} to ${end}`, previousStart: key(previousStart), previousEnd: key(previousEnd) };
+        }
+    }
+    return { range: "1month", start: key(addDays(todayDate, -29)), end: today, label: "1 month", previousStart: key(addDays(todayDate, -59)), previousEnd: key(addDays(todayDate, -30)) };
+}
+
 async function showDashboard(req, res, next) {
     try {
         if (req.authUser.role === "staff"){
@@ -37,15 +89,24 @@ async function showDashboard(req, res, next) {
             authController.getOwnerAdminProfile()
         ]);
         const now = new Date();
-        const currentPeriodStart = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
-        const previousPeriodStart = new Date(now.getTime() - 60 * 24 * 60 * 60 * 1000);
+        const reportRange = resolveReportRange(req.query);
+        const inReportRange = (order) => {
+            const key = dateKeyInNairobi(order.paymentConfirmedAt || order.createdAt);
+            return key >= reportRange.start && key <= reportRange.end;
+        };
         const paidOrders = orders.filter((order) => order.paymentStatus === "paid");
         const paidDate = (order) => new Date(order.paymentConfirmedAt || order.createdAt);
-        const currentPaidOrders = paidOrders.filter((order) => paidDate(order) >= currentPeriodStart && paidDate(order) <= now);
-        const previousPaidOrders = paidOrders.filter((order) => paidDate(order) >= previousPeriodStart && paidDate(order) < currentPeriodStart);
+        const currentPaidOrders = paidOrders.filter(inReportRange);
+        const previousPaidOrders = paidOrders.filter((order) => {
+            const key = dateKeyInNairobi(order.paymentConfirmedAt || order.createdAt);
+            return key >= reportRange.previousStart && key <= reportRange.previousEnd;
+        });
         const currentRevenue = currentPaidOrders.reduce((total, order) => total + Number(order.total || 0), 0);
         const previousRevenue = previousPaidOrders.reduce((total, order) => total + Number(order.total || 0), 0);
-        const currentPlacedOrders = orders.filter((order) => new Date(order.createdAt) >= currentPeriodStart && new Date(order.createdAt) <= now);
+        const currentPlacedOrders = orders.filter((order) => {
+            const key = dateKeyInNairobi(order.createdAt);
+            return key >= reportRange.start && key <= reportRange.end;
+        });
         const paidCurrentPlacedOrders = currentPlacedOrders.filter((order) => order.paymentStatus === "paid").length;
         const productCategories = new Map(products.map((product) => [product.id, product.category]));
         const categoryRevenue = new Map();
@@ -109,6 +170,10 @@ async function showDashboard(req, res, next) {
             revenue: currentRevenue,
             revenueChange,
             paidOrderCount: currentPaidOrders.length,
+            range: reportRange.range,
+            rangeLabel: reportRange.label,
+            rangeStart: reportRange.start,
+            rangeEnd: reportRange.end,
             averageOrderValue: currentPaidOrders.length ? currentRevenue / currentPaidOrders.length : 0,
             paymentRate: currentPlacedOrders.length
                 ? Math.round(paidCurrentPlacedOrders / currentPlacedOrders.length * 100)

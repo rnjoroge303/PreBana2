@@ -6,8 +6,19 @@
             <p class="panelDescription">Paid sales by channel and payment type. Dates use Africa/Nairobi time.</p>
         </div>
         <div class="dailyReportActions">
-            <label class="dailyDateField">Sales date
+            <label class="dailyDateField">Report range
+                <select class="formControl" id="dailyReportRange">
+                    <option value="1day" selected>1 day</option>
+                    <option value="1week">1 week</option>
+                    <option value="1month">1 month</option>
+                    <option value="custom">Custom date range</option>
+                </select>
+            </label>
+            <label class="dailyDateField" id="dailyReportDateField">Sales date
                 <input type="date" id="dailyReportDate">
+            </label>
+            <label class="dailyDateField" id="dailyReportEndField" hidden>End date
+                <input type="date" id="dailyReportEndDate">
             </label>
             <button class="primaryAction" id="generateDailyReport" type="button">Generate report</button>
             <button class="secondaryAction" id="exportDailyReport" type="button" disabled>Download CSV</button>
@@ -50,6 +61,10 @@
     (() => {
         const reportWorkspaceBase = <%- JSON.stringify(workspaceBase || "/pre/admin") %>;
         const dateInput = document.getElementById("dailyReportDate");
+        const endDateInput = document.getElementById("dailyReportEndDate");
+        const rangeSelect = document.getElementById("dailyReportRange");
+        const dateField = document.getElementById("dailyReportDateField");
+        const endField = document.getElementById("dailyReportEndField");
         const generateButton = document.getElementById("generateDailyReport");
         const exportButton = document.getElementById("exportDailyReport");
         const exportPdfButton = document.getElementById("exportDailyReportPdf");
@@ -162,15 +177,32 @@
         }
 
         async function loadReport(){
-            if (!dateInput.value){
+            const range = rangeSelect.value;
+            if ((range === "1day" || range === "custom") && !dateInput.value){
                 feedback.textContent = "Choose a report date.";
+                return;
+            }
+            if (range === "custom" && !endDateInput.value){
+                feedback.textContent = "Choose an end date.";
+                return;
+            }
+            if (range === "custom" && endDateInput.value < dateInput.value){
+                feedback.textContent = "The end date must be on or after the start date.";
                 return;
             }
             generateButton.disabled = true;
             exportButton.disabled = true;
-            feedback.textContent = "Generating daily report...";
+            feedback.textContent = "Generating sales report...";
             try{
-                const response = await fetch(`${reportWorkspaceBase}/reports/daily?date=${encodeURIComponent(dateInput.value)}`, { cache: "no-store" });
+                const params = new URLSearchParams();
+                if (range === "1day") params.set("date", dateInput.value);
+                else if (range === "custom"){
+                    params.set("startDate", dateInput.value);
+                    params.set("endDate", endDateInput.value);
+                } else {
+                    params.set("range", range);
+                }
+                const response = await fetch(`${reportWorkspaceBase}/reports/daily?${params.toString()}`, { cache: "no-store" });
                 const report = await response.json();
                 if (!response.ok) throw new Error(report.error || "Could not generate the report.");
                 currentReport = report;
@@ -207,20 +239,33 @@
             const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
             const link = document.createElement("a");
             link.href = url;
-            link.download = `prebana-sales-${currentReport.date}.csv`;
+            link.download = `prebana-sales-${currentReport.startDate || currentReport.date}${currentReport.endDate && currentReport.endDate !== currentReport.startDate ? `-to-${currentReport.endDate}` : ""}.csv`;
             link.click();
             URL.revokeObjectURL(url);
         });
         exportPdfButton.addEventListener("click", async () => {
-            if (!dateInput.value) {
+            const range = rangeSelect.value;
+            if ((range === "1day" || range === "custom") && !dateInput.value) {
                 feedback.textContent = "Choose a report date.";
+                return;
+            }
+            if (range === "custom" && !endDateInput.value) {
+                feedback.textContent = "Choose an end date.";
                 return;
             }
             exportPdfButton.disabled = true;
             feedback.textContent = "Preparing PDF report...";
             feedback.classList.remove("formFeedbackError");
             try{
-                const response = await fetch(`${reportWorkspaceBase}/reports/daily/pdf?date=${encodeURIComponent(dateInput.value)}`, {
+                const params = new URLSearchParams();
+                if (range === "1day") params.set("date", dateInput.value);
+                else if (range === "custom"){
+                    params.set("startDate", dateInput.value);
+                    params.set("endDate", endDateInput.value);
+                } else {
+                    params.set("range", range);
+                }
+                const response = await fetch(`${reportWorkspaceBase}/reports/daily/pdf?${params.toString()}`, {
                     cache: "no-store"
                 });
                 if (!response.ok){
@@ -235,7 +280,7 @@
                 const url = URL.createObjectURL(pdf);
                 const link = document.createElement("a");
                 link.href = url;
-                link.download = `PreBana-Daily-Sales-Report-${dateInput.value}.pdf`;
+                link.download = `PreBana-Sales-Report-${range === "1day" ? dateInput.value : range}.pdf`;
                 link.click();
                 window.setTimeout(() => URL.revokeObjectURL(url), 1000);
                 feedback.textContent = "PDF report downloaded.";
@@ -247,7 +292,18 @@
             }
         });
 
+        function updateRangeFields(){
+            const custom = rangeSelect.value === "custom";
+            dateField.hidden = rangeSelect.value === "1week" || rangeSelect.value === "1month";
+            endField.hidden = !custom;
+            dateInput.required = rangeSelect.value === "1day" || custom;
+            endDateInput.required = custom;
+        }
+
+        rangeSelect.addEventListener("change", updateRangeFields);
         dateInput.value = todayInNairobi();
+        endDateInput.value = todayInNairobi();
+        updateRangeFields();
         loadReport();
     })();
 </script>
