@@ -32,3 +32,23 @@ test("short admin and staff URLs redirect to /pre workspaces", async () => {
         await new Promise((resolve) => server.close(resolve));
     }
 });
+
+test("mark-received route is available at the mounted /pre/admin and /pre/staff paths", async () => {
+    const server = await startServer();
+    try{
+        const address = server.address();
+        for (const path of [
+            "/pre/admin/orders/TEST-ORDER/received",
+            "/pre/staff/orders/TEST-ORDER/received"
+        ]){
+            const response = await fetch(`http://127.0.0.1:${address.port}${path}`, {
+                method: "POST",
+                redirect: "manual"
+            });
+            assert.equal(response.status, 302);
+            assert.equal(response.headers.get("location"), "/pre/admin/login");
+        }
+    } finally{
+        await new Promise((resolve) => server.close(resolve));
+    }
+});

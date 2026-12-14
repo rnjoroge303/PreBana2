@@ -180,7 +180,8 @@ function registerPosRoutes(routePrefix, role) {
 }
 
 function registerOrderProcessingRoutes(routePrefix, role){
-    const base = `/pre${routePrefix}`;
+    const base = routePrefix;
+    const publicBase = `/pre${routePrefix}`;
     const permission = role === 'staff'
         ? [requirePermission('customers_view')]
         : [];
@@ -193,7 +194,7 @@ function registerOrderProcessingRoutes(routePrefix, role){
                     actorEmail: req.authUser.email,
                     action: "action",
                     method: "POST",
-                    path: `${base}/orders/${req.params.id}/received`,
+                    path: `${publicBase}/orders/${req.params.id}/received`,
                     statusCode: 200,
                     summary: `Marked order ${order.id} as received`,
                     detail: `Order ${order.id} was marked received for customer ${String(order.customer?.name || "Customer").slice(0, 100)}.`

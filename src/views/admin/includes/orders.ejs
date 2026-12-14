@@ -141,6 +141,10 @@
                 button.textContent = "Saving...";
                 try{
                     const response = await fetch(`/pre/admin/orders/${encodeURIComponent(orderId)}/received`, { method: "POST" });
+                    const contentType = response.headers.get("content-type") || "";
+                    if (!contentType.includes("application/json")){
+                        throw new Error("Mark received could not complete. Refresh the page and sign in again.");
+                    }
                     const result = await response.json();
                     if (!response.ok) throw new Error(result.error || "Could not mark the order as received.");
                     button.textContent = "Received";
