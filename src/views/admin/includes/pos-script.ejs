@@ -257,14 +257,17 @@
             } else{
                 payerCell.textContent = payment.phone || "Phone unavailable";
             }
+            const source = document.createElement("small");
+            source.textContent = payment.paymentSource || "M-Pesa";
+            payerCell.append(document.createElement("br"), source);
             row.append(payerCell);
             appendPaymentCell(row, currency(payment.amount));
             const paidAt = new Date(payment.paidAt);
             appendPaymentCell(row, Number.isNaN(paidAt.getTime())
                 ? "—"
                 : paidAt.toLocaleString("en-KE", { timeZone: "Africa/Nairobi" }));
-            appendPaymentCell(row, payment.redeemedAt ? "Redeemed" : "Available");
-            appendPaymentCell(row, payment.redeemedBy);
+            appendPaymentCell(row, payment.redeemedAt ? "Claimed" : "Unclaimed");
+            appendPaymentCell(row, payment.redeemedBy || "—");
             c2bPaymentRows.append(row);
         }
 

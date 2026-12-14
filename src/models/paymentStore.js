@@ -89,8 +89,35 @@ async function releasePayment(receipt, orderId){
     });
 }
 
+async function listPayments({ page = 1, phone, receipt } = {}){
+    const pageNumber = Number(page);
+    if (!Number.isInteger(pageNumber) || pageNumber < 1 || pageNumber > 10000){
+        throw new Error("Payment list page is invalid.");
+    }
+    const collection = await getPaymentsCollection();
+    const filter = {};
+    if (phone){
+        filter.phone = normalizePhone(phone);
+    }
+    if (receipt){
+        filter.receipt = normalizeReceipt(receipt);
+    }
+    const pageSize = 50;
+    const results = await collection.find(filter)
+        .sort({ paidAt: -1, _id: -1 })
+        .skip((pageNumber - 1) * pageSize)
+        .limit(pageSize + 1)
+        .toArray();
+    return {
+        payments: results.slice(0, pageSize),
+        hasMore: results.length > pageSize,
+        page: pageNumber
+    };
+}
+
 module.exports = {
     findPayment,
+    listPayments,
     normalizePhone,
     normalizeReceipt,
     recordPayment,

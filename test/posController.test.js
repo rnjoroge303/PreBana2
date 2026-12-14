@@ -90,6 +90,16 @@ function installPosDependencies(stkResponse = {}) {
         },
         normalizeReceipt(reference) {
             return String(reference || "").trim().toUpperCase();
+        },
+        async listPayments({ page = 1, phone, receipt } = {}) {
+            const matches = [...payments.values()]
+                .filter((payment) => payment.source === "stk"
+                    && (!phone || payment.phone === phone)
+                    && (!receipt || payment.receipt === receipt))
+                .sort((left, right) => String(right.paidAt || "").localeCompare(String(left.paidAt || "")));
+            const start = (page - 1) * 50;
+            const pagePayments = matches.slice(start, start + 51);
+            return { payments: pagePayments.slice(0, 50), hasMore: pagePayments.length > 50, page };
         }
     };
     const c2bPaymentStore = {
@@ -675,9 +685,13 @@ test("POS lists received C2B payments by payer phone without exposing other paym
         );
 
         assert.deepEqual(response.headers, { "Cache-Control": "no-store" });
-        assert.equal(response.body.payments.length, 1);
-        assert.equal(response.body.payments[0].receipt, "C2BSEARCH1");
-        assert.equal(response.body.payments[0].redeemedBy, "PB-POS-20261209-ABC123");
+        assert.equal(response.body.payments.length, 2);
+        const c2b = response.body.payments.find((payment) => payment.receipt === "C2BSEARCH1");
+        const stk = response.body.payments.find((payment) => payment.receipt === "STKSEARCH1");
+        assert.equal(c2b.redeemedBy, "PB-POS-20261209-ABC123");
+        assert.equal(c2b.paymentSource, "Paybill/Till");
+        assert.equal(stk.paymentSource, "Website / STK");
+        assert.equal(stk.redeemedAt, null);
         assert.equal(response.body.hasMore, false);
     } finally {
         dependencies.restore();

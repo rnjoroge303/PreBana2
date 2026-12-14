@@ -439,10 +439,25 @@ async function listReceivedC2bPayments(req, res, next){
             }
         }
 
-        const result = await c2bPaymentStore.listC2bPayments({ page, phone, receipt });
+        const [c2bResult, stkResult] = await Promise.all([
+            c2bPaymentStore.listC2bPayments({ page, phone, receipt }),
+            paymentStore.listPayments({ page, phone, receipt })
+        ]);
+        const payments = [
+            ...c2bResult.payments.map((payment) => ({
+                ...payment,
+                paymentSource: "Paybill/Till"
+            })),
+            ...stkResult.payments.map((payment) => ({
+                ...payment,
+                paymentSource: "Website / STK"
+            }))
+        ]
+            .sort((left, right) => String(right.paidAt || "").localeCompare(String(left.paidAt || "")))
+            .slice(0, 50);
         res.set("Cache-Control", "no-store");
         return res.json({
-            payments: result.payments.map((payment) => ({
+            payments: payments.map((payment) => ({
                 receipt: payment.receipt,
                 phone: payment.phone,
                 payerName: payment.payerName || null,
@@ -450,10 +465,11 @@ async function listReceivedC2bPayments(req, res, next){
                 paidAt: payment.paidAt,
                 accountReference: payment.accountReference || null,
                 redeemedAt: payment.redeemedAt || null,
-                redeemedBy: payment.redeemedBy || null
+                redeemedBy: payment.redeemedBy || null,
+                paymentSource: payment.paymentSource
             })),
-            hasMore: result.hasMore,
-            page: result.page
+            hasMore: c2bResult.hasMore || stkResult.hasMore,
+            page
         });
     } catch(error){
         return next(error);
