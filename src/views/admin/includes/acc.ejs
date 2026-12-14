@@ -84,6 +84,8 @@
 									data-order-id="<%= order.id %>">Parcel receipt</button>
 								<button type="button" class="rowAction print-label"
 									data-order-id="<%= order.id %>">Shipping label</button>
+								<button type="button" class="rowAction mark-order-received"
+									data-order-id="<%= order.id %>" <%= order.status === "received" ? "disabled" : "" %>><%= order.status === "received" ? "Received" : "Mark received" %></button>
 								<button type="button" class="rowAction confirm-payment" data-order-id="<%= order.id %>"
 									<%=order.paymentStatus==="paid" ? "disabled" : "" %>><%=
 										order.paymentStatus==="paid" ? "Paid" : "Confirm payment" %></button>
@@ -172,6 +174,25 @@
 				return;
 			}
 			window.open(`/pre/admin/orders/${encodeURIComponent(orderId)}/shipping-label`, "_blank", "noopener,noreferrer");
+		});
+	});
+
+	document.querySelectorAll(".mark-order-received").forEach((button) => {
+		button.addEventListener("click", async () => {
+			const orderId = button.dataset.orderId;
+			if (!orderId) return;
+			button.disabled = true;
+			button.textContent = "Saving...";
+			try{
+				const response = await fetch(`/pre/admin/orders/${encodeURIComponent(orderId)}/received`, { method: "POST" });
+				const result = await response.json();
+				if (!response.ok) throw new Error(result.error || "Could not mark the order as received.");
+				button.textContent = "Received";
+			} catch(error){
+				button.disabled = false;
+				button.textContent = "Mark received";
+				window.alert(error.message);
+			}
 		});
 	});
 

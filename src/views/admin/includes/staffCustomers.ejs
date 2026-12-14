@@ -4,6 +4,66 @@
         <h2>Customers</h2>
         <p class="panelDescription">Recent customer details and order activity.</p>
     </div>
+    <div class="adminCard tableCard" style="margin-top:16px">
+        <div class="tableToolbar"><div><h3>Online orders</h3><p>Process and print customer orders</p></div></div>
+        <div class="tableScroll">
+            <table class="dataTable">
+                <thead><tr><th>Order</th><th>Customer</th><th>Payment</th><th>Status</th><th>Total</th><th>Actions</th></tr></thead>
+                <tbody>
+                    <% (typeof onlineOrders !== "undefined" ? onlineOrders : []).forEach((order) => { %>
+                        <tr data-staff-order="<%= order.id %>">
+                            <td><strong><%= order.id %></strong><small><%= new Date(order.createdAt).toLocaleString("en-KE") %></small></td>
+                            <td><%= order.customer?.name || "Customer" %><small><%= order.customer?.phone || "—" %></small></td>
+                            <td><%= order.paymentStatus === "paid" ? "Paid" : (order.paymentStatus || "Pending") %></td>
+                            <td><span class="statusPill"><%= order.status === "received" ? "Received" : (order.status || "processing") %></span></td>
+                            <td>KSh <%= Number(order.total || 0).toLocaleString("en-KE") %></td>
+                            <td>
+                                <div class="rowActions">
+                                    <% if (operator.permissions.includes("print_orders")) { %>
+                                        <button type="button" class="rowAction" data-staff-receipt="<%= order.id %>">Parcel receipt</button>
+                                        <button type="button" class="rowAction" data-staff-label="<%= order.id %>">Shipping label</button>
+                                    <% } %>
+                                    <button type="button" class="rowAction" data-staff-received="<%= order.id %>" <%= order.status === "received" ? "disabled" : "" %>><%= order.status === "received" ? "Received" : "Mark received" %></button>
+                                </div>
+                            </td>
+                        </tr>
+                    <% }); %>
+                    <% if (!(typeof onlineOrders !== "undefined" ? onlineOrders : []).length) { %>
+                        <tr><td colspan="6">No online orders have been placed.</td></tr>
+                    <% } %>
+                </tbody>
+            </table>
+        </div>
+    </div>
+    <script>
+        (() => {
+            document.querySelectorAll("[data-staff-receipt]").forEach((button) => {
+                button.addEventListener("click", () => window.open(`/pre/staff/orders/${encodeURIComponent(button.dataset.staffReceipt)}/receipt`, "_blank", "noopener,noreferrer"));
+            });
+            document.querySelectorAll("[data-staff-label]").forEach((button) => {
+                button.addEventListener("click", () => window.open(`/pre/staff/orders/${encodeURIComponent(button.dataset.staffLabel)}/shipping-label`, "_blank", "noopener,noreferrer"));
+            });
+            document.querySelectorAll("[data-staff-received]").forEach((button) => {
+                button.addEventListener("click", async () => {
+                    button.disabled = true;
+                    button.textContent = "Saving...";
+                    try{
+                        const response = await fetch(`/pre/staff/orders/${encodeURIComponent(button.dataset.staffReceived)}/received`, { method: "POST" });
+                        const result = await response.json();
+                        if (!response.ok) throw new Error(result.error || "Could not mark the order as received.");
+                        button.textContent = "Received";
+                        const row = button.closest("tr");
+                        const status = row.querySelector(".statusPill");
+                        if (status) status.textContent = "Received";
+                    } catch(error){
+                        window.alert(error.message);
+                        button.disabled = false;
+                        button.textContent = "Mark received";
+                    }
+                });
+            });
+        })();
+    </script>
     <span class="secondaryAction staticAction"><%= customers.length %> customers</span>
 </div>
 <div class="adminCard tableCard">

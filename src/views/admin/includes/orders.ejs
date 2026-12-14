@@ -50,6 +50,7 @@
                         <% } %>
                     </td>
                     <td>
+                        <button type="button" class="rowAction mark-order-received" data-order-id="<%= order.id %>" <%= order.status === "received" ? "disabled" : "" %>><%= order.status === "received" ? "Received" : "Mark received" %></button>
                         <button type="button" class="rowAction rowActionDanger delete-order-action" data-order-id="<%= order.id %>" data-payment-status="<%= order.paymentStatus || "pending" %>">Delete order</button>
                     </td>
                 </tr>
@@ -130,6 +131,25 @@
                 if (!checkbox.closest("tr").hidden) checkbox.checked = selectAll.checked;
             });
             updateBulkControls();
+        });
+
+        document.querySelectorAll(".mark-order-received").forEach((button) => {
+            button.addEventListener("click", async () => {
+                const orderId = button.dataset.orderId;
+                if (!orderId) return;
+                button.disabled = true;
+                button.textContent = "Saving...";
+                try{
+                    const response = await fetch(`/pre/admin/orders/${encodeURIComponent(orderId)}/received`, { method: "POST" });
+                    const result = await response.json();
+                    if (!response.ok) throw new Error(result.error || "Could not mark the order as received.");
+                    button.textContent = "Received";
+                } catch(error){
+                    window.alert(error.message);
+                    button.disabled = false;
+                    button.textContent = "Mark received";
+                }
+            });
         });
 
         document.querySelectorAll(".delete-order-action").forEach((button) => {

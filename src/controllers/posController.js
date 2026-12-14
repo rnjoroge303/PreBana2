@@ -2,6 +2,7 @@ const crypto = require("node:crypto");
 const orderStore = require("../models/orderStore");
 const paymentStore = require("../models/paymentStore");
 const c2bPaymentStore = require("../models/c2bPaymentStore");
+const activityLogStore = require("../models/activityLogStore");
 const productController = require("./productController");
 const { formatPhoneNumber, initiateStkPush } = require("./stkPush");
 const PDFDocument = require("pdfkit");
@@ -27,6 +28,22 @@ function normalizeItems(value){
 
 function createSaleId(){
     return `PB-POS-${new Date().toISOString().slice(0, 10).replaceAll("-", "")}-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
+}
+
+async function recordStaffSale(req, order, paymentMethodLabel){
+    if (req.authUser?.role !== "staff") return;
+    await activityLogStore.recordActivity({
+        actorId: req.authUser.id,
+        actorEmail: req.authUser.email,
+        action: "action",
+        method: "POST",
+        path: "/pre/staff/pos/sales",
+        statusCode: 201,
+        summary: `Made sale ${order.id} by ${paymentMethodLabel}`,
+        detail: `Sale ${order.id} was recorded for KSh ${Number(order.total || 0).toLocaleString("en-KE")} using ${paymentMethodLabel}.`
+    }).catch((error) => {
+        console.error("[staff-activity-log] Could not store sale activity:", error);
+    });
 }
 
 function createSaleOrder(req, saleItems, paymentMethod, phoneNumber){
@@ -205,6 +222,7 @@ async function createSale(req, res, next){
                     paymentRedeemed = true;
                 }
                 await orderStore.createOrder(order);
+                await recordStaffSale(req, order, order.paymentMethod || "M-Pesa");
             } catch(error){
                 if (paymentRedeemed){
                     try{
@@ -377,6 +395,7 @@ async function redeemMpesaPayment(req, res, next){
         };
         try{
             await orderStore.createOrder(order);
+            await recordStaffSale(req, order, "M-Pesa");
         } catch(error){
             try{
                 await c2bPaymentStore.releasePayment(receipt, orderId);

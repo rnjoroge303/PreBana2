@@ -148,6 +148,25 @@ async function submitMpesaConfirmation(orderId, userId, paymentReference) {
     return order;
 }
 
+async function markOrderReceived(orderId, receivedBy){
+    const snapshot = await getOrderById(orderId);
+    if (!snapshot){
+        throw new Error("Order not found.");
+    }
+    const order = await orderStore.updateOrder(orderId, (entry) => {
+        entry.status = "received";
+        entry.receivedAt = new Date().toISOString();
+        entry.receivedBy = {
+            userId: String(receivedBy?.id || ""),
+            email: String(receivedBy?.email || ""),
+            role: String(receivedBy?.role || "")
+        };
+        return entry;
+    });
+    if (!order) throw new Error("Order not found.");
+    return order;
+}
+
 async function updateOrderPaymentStatus(orderId, paymentStatus = "paid", paymentMethod = "Confirmed by admin") {
     const snapshot = await getOrderById(orderId);
     if (!snapshot) {
@@ -384,6 +403,17 @@ async function placeOrder(req, res, next) {
             return res.status(400).json({ error: "Your bag is empty or contains invalid quantities." });
         }
 
+        const checkoutKey = String(req.body.checkoutKey || "").trim().slice(0, 100);
+        if (checkoutKey){
+            const existingOrders = await orderStore.readOrders();
+            const existing = existingOrders.find((order) =>
+                order.checkoutKey === checkoutKey && order.customer?.userId === req.authUser.id
+            );
+            if (existing){
+                return res.status(200).json({ orderId: existing.id, total: existing.total, duplicate: true });
+            }
+        }
+
         const stockCheck = await productController.checkStock(cart);
         if (stockCheck.error) {
             return res.status(409).json({ error: stockCheck.error });
@@ -414,6 +444,7 @@ async function placeOrder(req, res, next) {
             paymentStatus: "pending",
             paymentMethod: "pending confirmation",
             inventoryDeducted: false,
+            ...(checkoutKey ? { checkoutKey } : {}),
             salesChannel: "online",
             seenBy: { admin: false, staff: false },
             createdAt: new Date().toISOString()
@@ -472,6 +503,7 @@ module.exports = {
     readOrders,
     getOrderById,
     submitMpesaConfirmation,
+    markOrderReceived,
     updateOrderPaymentStatus,
     recordMpesaPush,
     applyMpesaCallback,

@@ -14,6 +14,17 @@ Replace `your-shop-domain` with the website address provided by the person who s
 
 Staff sign in through the same sign-in page as administrators. After signing in, each person is taken to the workspace allowed by their account.
 
+## Staff order and printing permissions
+
+Administrators can grant staff these order tools separately:
+
+- **View customers and new orders** - open the staff customer and order section and mark orders as received.
+- **Print parcel receipts and shipping labels** - print or download customer parcel receipts and parcel shipping labels.
+
+Staff can mark an order as received after processing or dispatch. Owners and administrators can do the same from the Customers or All orders section.
+
+Customer checkouts use a single order for every product in the shopping bag. If a checkout button is submitted more than once, the shop returns the existing order instead of creating duplicate orders.
+
 ## What you can do
 
 From the administrator workspace, you can manage products, customers, orders, staff access, delivery settings, M-Pesa settings, and reports.
@@ -52,7 +63,7 @@ Changing these settings affects **new STK prompts** only. It does not move money
 
 1. In the hosting provider, set `MPESA_CALLBACK_URL` to this app's public HTTPS STK callback address and set `MPESA_C2B_CALLBACK_TOKEN` to a private random secret.
 2. Save the correct shortcode, Daraja credentials, and sandbox/production environment in M-Pesa settings.
-   When setting up C2B, enter the Safaricom phone number registered for the Paybill/Till in the **M-Pesa phone number registered for this business** field. Safaricom calls this the nominated MSISDN. The app stores it as `254…` and does not display or use it as a customer phone.
+   When setting up C2B, enter the Safaricom phone number registered for Till / Paybill notifications in the **M-Pesa number registered for Till / Paybill notification** field. Safaricom calls this the nominated MSISDN. The app stores it as `254…` and does not display or use it as a customer phone.
 3. Select **Register C2B URLs with Safaricom** only when registering for the first time. Sandbox and Production both use Daraja's `/mpesa/c2b/v2/registerurl` endpoint. Sandbox registration uses Daraja's C2B test shortcode `600984` unless the optional sandbox override is set in M-Pesa settings. Production registration uses the saved Store / Head Office business shortcode, including for a Till account; do not use the customer-facing Till number as the registration shortcode. New callback URLs put the HMAC token in the URL path, not a query string. Production URLs are normally registered once. If Safaricom reports that URLs are already registered, do not keep retrying; ask Safaricom to verify the current URLs or reset them before changing registration. The validation fallback is **Completed**; the app validates the shortcode and positive amount, then records successful transactions through the confirmation callback.
 4. Use the Daraja C2B simulator for sandbox tests. For production, Safaricom must enable C2B for the business shortcode. Received confirmations are stored in MongoDB and appear in the POS payment history.
 
@@ -96,7 +107,22 @@ The **Staff** section also lists administrator accounts. To create or update the
 
 ## Staff activity history
 
-Administrators can open **Staff activity** to review the latest 100 staff sign-ins and workspace requests, including read-only page access, sales, payment checks, and product changes. Each entry shows the staff account, time, page or record route, and whether the request completed. Activity records are kept for one year. Passwords, request contents, customer phone numbers, and M-Pesa codes are not included.
+Administrators can open **Staff activity** to review the latest 100 staff actions in plain language. Examples include staff sign-ins, sales made with an ID and payment method, confirmed payments, deleted orders, and orders marked as received. Each entry shows the staff member, Africa/Nairobi date and time, activity, sale or order detail, and whether the task completed.
+
+Use **Download activity** to export the visible staff activity as a CSV file. Passwords, customer phone numbers, M-Pesa codes, and API request contents are not stored or exported. Activity records are kept for one year.
+
+## Sales and payment reports
+
+Owner administrators and staff with report permission can view sales reports for a selected period. The report range options are:
+
+- **1 day** - view a selected day's confirmed sales.
+- **1 week** - view the current 7-day period.
+- **1 month** - view the current 30-day period.
+- **Custom date range** - choose a start date and end date.
+
+Use the report range controls in the administrator **Reports** section or the staff **Daily sales** section. Reports include confirmed paid sales only; pending, failed, cancelled, and unconfirmed payments are excluded.
+
+The reports can be exported or printed from the available CSV and PDF controls. Downloaded report dates and ranges use Africa/Nairobi time.
 
 ## If something goes wrong
 

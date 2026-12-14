@@ -33,6 +33,8 @@ async function recordActivity(activity){
         method: String(activity?.method || "").toUpperCase().slice(0, 10),
         path: String(activity?.path || "").slice(0, 300),
         statusCode: Number.isInteger(activity?.statusCode) ? activity.statusCode : null,
+        summary: String(activity?.summary || "").trim().slice(0, 500),
+        detail: String(activity?.detail || "").trim().slice(0, 1000),
         createdAt: activity?.createdAt instanceof Date ? activity.createdAt : new Date()
     };
     if (!document.actorId || !document.actorEmail || !document.method || !document.path){

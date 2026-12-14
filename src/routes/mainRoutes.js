@@ -9,6 +9,7 @@ const orderStore = require('../models/orderStore');
 const authController = require('../controllers/authController');
 const shippingController = require('../controllers/shippingController');
 const activityLogController = require('../controllers/activityLogController');
+const activityLogStore = require('../models/activityLogStore');
 const activityLogger = require('../middleware/activityLogger');
 const mpesaConfigController = require('../controllers/mpesaConfigController');
 const { requireMpesaSettingsOwner, requirePermission, requireRole, requireSuperAdmin } = require('../middleware/auth');
@@ -178,6 +179,66 @@ function registerPosRoutes(routePrefix, role) {
     });
 }
 
+function registerOrderProcessingRoutes(routePrefix, role){
+    const base = `/pre${routePrefix}`;
+    const permission = role === 'staff'
+        ? [requirePermission('customers_view')]
+        : [];
+    router.post(`${base}/orders/:id/received`, requireRole(role), ...permission, async (req, res, next) => {
+        try{
+            const order = await checkoutController.markOrderReceived(req.params.id, req.authUser);
+            if (role === 'staff'){
+                await activityLogStore.recordActivity({
+                    actorId: req.authUser.id,
+                    actorEmail: req.authUser.email,
+                    action: "action",
+                    method: "POST",
+                    path: `${base}/orders/${req.params.id}/received`,
+                    statusCode: 200,
+                    summary: `Marked order ${order.id} as received`,
+                    detail: `Order ${order.id} was marked received for customer ${String(order.customer?.name || "Customer").slice(0, 100)}.`
+                }).catch(() => {});
+            }
+            return res.json({ success: true, order });
+        } catch(error){
+            if (error.message === 'Order not found.') return res.status(404).json({ error: error.message });
+            return next(error);
+        }
+    });
+
+    const printPermission = role === 'staff'
+        ? [requirePermission('print_orders')]
+        : [];
+    router.get(`${base}/orders/:id/receipt`, requireRole(role), ...permission, ...printPermission, async (req, res, next) => {
+        try{
+            const order = await checkoutController.getOrderById(req.params.id);
+            if (!order) return res.status(404).send('Order not found.');
+            return res.type('html').send(receiptController.buildThermalReceiptHtml(order, {
+                pdfUrl: `${base}/orders/${encodeURIComponent(order.id)}/receipt.pdf`,
+                backUrl: `${base}#customers`,
+                backLabel: 'Back to customers',
+                receiptTitle: 'Parcel receipt'
+            }));
+        } catch(error){ return next(error); }
+    });
+    router.get(`${base}/orders/:id/receipt.pdf`, requireRole(role), ...permission, ...printPermission, async (req, res, next) => {
+        try{
+            const order = await checkoutController.getOrderById(req.params.id);
+            if (!order) return res.status(404).send('Order not found.');
+            const pdf = await receiptController.buildThermalReceiptPdf(order, { receiptTitle: 'PARCEL RECEIPT' });
+            const safeOrderId = String(order.id).replace(/[^a-zA-Z0-9_-]/g, '');
+            return res.type('application/pdf').attachment(`PreBana-receipt-${safeOrderId}.pdf`).send(pdf);
+        } catch(error){ return next(error); }
+    });
+    router.get(`${base}/orders/:id/shipping-label`, requireRole(role), ...permission, ...printPermission, async (req, res, next) => {
+        try{
+            const order = await checkoutController.getOrderById(req.params.id);
+            if (!order) return res.status(404).send('Order not found.');
+            return res.type('html').send(checkoutController.buildShippingLabelHtml(order));
+        } catch(error){ return next(error); }
+    });
+}
+
 function registerDailyReportRoutes(routePrefix, role) {
     router.get(`${routePrefix}/reports/daily`, requireRole(role), requirePermission('reports'), posController.getDailySalesReport);
     router.get(`${routePrefix}/reports/daily/pdf`, requireRole(role), requirePermission('reports'), posController.downloadDailySalesReportPdf);
@@ -204,6 +265,8 @@ function registerOrderAwarenessRoutes(routePrefix, role) {
 
 registerPosRoutes('/admin', 'admin');
 registerPosRoutes('/staff', 'staff');
+registerOrderProcessingRoutes('/admin', 'admin');
+registerOrderProcessingRoutes('/staff', 'staff');
 registerDailyReportRoutes('/admin', 'admin');
 registerDailyReportRoutes('/staff', 'staff');
 registerOrderAwarenessRoutes('/admin', 'admin');

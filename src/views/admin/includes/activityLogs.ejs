@@ -8,16 +8,19 @@
 <div class="adminCard tableCard">
     <div class="tableToolbar">
         <div><h3>Recent activity</h3><p>Latest 100 records; request content, passwords, phone numbers, and payment codes are not stored.</p></div>
-        <button type="button" class="secondaryAction" id="refreshActivityLogs">Refresh</button>
+        <div class="rowActions">
+            <button type="button" class="secondaryAction" id="refreshActivityLogs">Refresh</button>
+            <button type="button" class="secondaryAction" id="downloadActivityLogs">Download activity</button>
+        </div>
     </div>
     <p class="formFeedback" id="activityLogsFeedback" role="status" aria-live="polite"></p>
     <div class="tableScroll">
         <table class="dataTable">
             <thead>
-                <tr><th>Time</th><th>Staff member</th><th>Activity</th><th>Page or record</th><th>Result</th></tr>
+                <tr><th>Date and time</th><th>Staff member</th><th>Activity completed</th><th>Result</th></tr>
             </thead>
             <tbody id="activityLogsRows">
-                <tr><td colspan="5">Loading staff activity...</td></tr>
+                <tr><td colspan="4">Loading staff activity...</td></tr>
             </tbody>
         </table>
     </div>
@@ -27,6 +30,8 @@
         const rows = document.getElementById("activityLogsRows");
         const feedback = document.getElementById("activityLogsFeedback");
         const refreshButton = document.getElementById("refreshActivityLogs");
+        const downloadButton = document.getElementById("downloadActivityLogs");
+        let currentActivities = [];
 
         async function loadActivity(){
             refreshButton.disabled = true;
@@ -36,11 +41,12 @@
                 const response = await fetch("/pre/admin/activity-logs", { cache: "no-store" });
                 const result = await response.json();
                 if (!response.ok) throw new Error(result.error || "Could not load staff activity.");
+                currentActivities = result.activities || [];
                 rows.replaceChildren();
                 if (!result.activities.length){
                     const emptyRow = document.createElement("tr");
                     const emptyCell = document.createElement("td");
-                    emptyCell.colSpan = 5;
+                    emptyCell.colSpan = 4;
                     emptyCell.textContent = "No staff activity has been recorded yet.";
                     emptyRow.append(emptyCell);
                     rows.append(emptyRow);
@@ -50,21 +56,20 @@
                     const timeCell = document.createElement("td");
                     const staffCell = document.createElement("td");
                     const actionCell = document.createElement("td");
-                    const pathCell = document.createElement("td");
                     const resultCell = document.createElement("td");
                     const date = new Date(activity.createdAt);
-                    timeCell.textContent = Number.isNaN(date.getTime()) ? "—" : date.toLocaleString("en-KE");
+                    timeCell.textContent = Number.isNaN(date.getTime()) ? "—" : date.toLocaleString("en-KE", { timeZone: "Africa/Nairobi" });
                     staffCell.textContent = activity.actorEmail;
-                    actionCell.textContent = activity.path === "/pre/admin/login"
-                        ? "Signed in"
-                        : activity.path === "/pre/logout"
-                            ? "Signed out"
-                            : `${activity.action === "view" ? "Viewed" : "Changed"} (${activity.method})`;
-                    pathCell.textContent = activity.path;
+                    actionCell.textContent = activity.summary || "Completed a workspace task";
+                    if (activity.detail){
+                        const detail = document.createElement("small");
+                        detail.textContent = activity.detail;
+                        actionCell.append(detail);
+                    }
                     resultCell.textContent = activity.statusCode >= 400
                         ? `Not completed (${activity.statusCode})`
                         : `Completed (${activity.statusCode})`;
-                    row.append(timeCell, staffCell, actionCell, pathCell, resultCell);
+                    row.append(timeCell, staffCell, actionCell, resultCell);
                     rows.append(row);
                 }
                 feedback.textContent = "";
@@ -77,6 +82,26 @@
         }
 
         refreshButton.addEventListener("click", loadActivity);
+        downloadButton.addEventListener("click", () => {
+            const values = [
+                ["Date and time", "Staff member", "Activity", "Result"],
+                ...currentActivities.map((activity) => [
+                    new Date(activity.createdAt).toLocaleString("en-KE", { timeZone: "Africa/Nairobi" }),
+                    activity.actorEmail,
+                    activity.detail ? `${activity.summary || "Completed a workspace task"} - ${activity.detail}` : (activity.summary || "Completed a workspace task"),
+                    activity.statusCode >= 400 ? `Not completed (${activity.statusCode})` : `Completed (${activity.statusCode})`
+                ])
+            ];
+            const csv = values.map((row) => row.map((value) =>
+                `"${String(value).replace(/"/g, '""')}"`
+            ).join(",")).join("\r\n");
+            const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = `prebana-staff-activity.csv`;
+            link.click();
+            URL.revokeObjectURL(url);
+        });
         loadActivity();
     })();
 </script>

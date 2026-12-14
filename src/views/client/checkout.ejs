@@ -175,6 +175,11 @@
         const orderShippingFee = document.getElementById("orderShippingFee");
         let currentOrderId = null;
         let cart = [];
+        let checkoutKey = window.sessionStorage.getItem("prebanaCheckoutKey");
+        if (!checkoutKey){
+            checkoutKey = (window.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`);
+            window.sessionStorage.setItem("prebanaCheckoutKey", checkoutKey);
+        }
 
         try {
             const storedCart = JSON.parse(window.localStorage.getItem(cartStorageKey) || "[]");
@@ -347,6 +352,7 @@
                         address: formData.get("address"),
                         county: formData.get("county"),
                         note: formData.get("note"),
+                        checkoutKey,
                         items: cart
                     })
                 });
@@ -360,6 +366,7 @@
                 }
 
                 window.localStorage.removeItem(cartStorageKey);
+                window.sessionStorage.removeItem("prebanaCheckoutKey");
                 checkoutLayout.hidden = true;
                 currentOrderId = result.orderId;
                 mpesaOrderNumber.textContent = currentOrderId.replace(/[^a-z0-9]/gi, "").slice(-4).toUpperCase();
