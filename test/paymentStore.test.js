@@ -49,6 +49,8 @@ test("STK payments are normalized, matched, and redeemed only once", async () =>
 
         await paymentStore.releasePayment("STKABC123", "sale-1");
         assert.ok(await paymentStore.redeemPayment("STKABC123", "0712345678", 250, "sale-2"));
+        await paymentStore.releasePayment("STKABC123", "sale-2");
+        assert.ok(await paymentStore.redeemPaymentByReceipt("STKABC123", "sale-3"));
     } finally {
         dependencies.restore();
     }

@@ -126,7 +126,10 @@ async function handleMpesaCallback(req, res) {
         }
         if (resultCode === 0 && receipt && order.mpesa?.receipt === receipt){
             const payerPhone = metadata.PhoneNumber || order.paymentPhone;
-            await paymentStore.redeemPayment(receipt, payerPhone, metadata.Amount, order.id);
+            const exactRedemption = await paymentStore.redeemPayment(receipt, payerPhone, metadata.Amount, order.id);
+            if (!exactRedemption && typeof paymentStore.redeemPaymentByReceipt === "function"){
+                await paymentStore.redeemPaymentByReceipt(receipt, order.id);
+            }
         }
         return acknowledge(res);
     } catch(error){

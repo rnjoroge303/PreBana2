@@ -16,6 +16,7 @@ function installCallbackDependencies(){
         [configPath, require.cache[configPath]]
     ]);
     const recordedPayments = [];
+    const redeemedPayments = [];
     const recordedC2bPayments = [];
     let activeConfig = { shortCode: "600984" };
     require.cache[checkoutPath] = {
@@ -24,7 +25,11 @@ function installCallbackDependencies(){
         loaded: true,
         exports: {
             async applyMpesaCallback(requestId, callback){
-                return { id: requestId, ...callback };
+                return {
+                    id: requestId,
+                    ...callback,
+                    mpesa: callback.receipt ? { receipt: callback.receipt } : null
+                };
             }
         }
     };
@@ -42,6 +47,14 @@ function installCallbackDependencies(){
             async recordPayment(payment){
                 recordedPayments.push(payment);
                 return payment;
+            },
+            async redeemPayment(receipt, phone, amount, orderId){
+                redeemedPayments.push({ method: "exact", receipt, phone, amount, orderId });
+                return null;
+            },
+            async redeemPaymentByReceipt(receipt, orderId){
+                redeemedPayments.push({ method: "receipt", receipt, orderId });
+                return { receipt };
             }
         }
     };
@@ -67,6 +80,7 @@ function installCallbackDependencies(){
         controller: require(callbackPath),
         recordedPayments,
         recordedC2bPayments,
+        redeemedPayments,
         setConfig(config){ activeConfig = config; },
         restore(){
             for (const [modulePath, cachedModule] of previousModules){
@@ -122,6 +136,8 @@ test("STK success callback records transaction code, phone, and amount", async (
             payerName: null,
             paidAt: dependencies.recordedPayments[0].paidAt
         });
+        assert.equal(dependencies.redeemedPayments[0].receipt, "ABC12345");
+        assert.equal(dependencies.redeemedPayments.at(-1).orderId, "checkout-1");
     } finally{
         dependencies.restore();
     }

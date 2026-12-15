@@ -79,6 +79,25 @@ async function redeemPayment(receipt, phone, amount, orderId){
     return result.matchedCount ? collection.findOne({ _id: normalizedReceipt }) : null;
 }
 
+async function redeemPaymentByReceipt(receipt, orderId){
+    const normalizedReceipt = normalizeReceipt(receipt);
+    const redeemedBy = String(orderId || "").trim();
+    if (!/^[A-Z0-9]{6,20}$/.test(normalizedReceipt) || !redeemedBy){
+        return null;
+    }
+    const collection = await getPaymentsCollection();
+    const result = await collection.updateOne({
+        _id: normalizedReceipt,
+        redeemedAt: null
+    }, {
+        $set: {
+            redeemedAt: new Date().toISOString(),
+            redeemedBy
+        }
+    });
+    return result.matchedCount ? collection.findOne({ _id: normalizedReceipt }) : null;
+}
+
 async function releasePayment(receipt, orderId){
     const collection = await getPaymentsCollection();
     await collection.updateOne({
@@ -122,5 +141,6 @@ module.exports = {
     normalizeReceipt,
     recordPayment,
     redeemPayment,
+    redeemPaymentByReceipt,
     releasePayment
 };
