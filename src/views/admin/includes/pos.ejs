@@ -62,6 +62,13 @@
             <label class="posField" id="posC2bReceiptField" hidden>M-Pesa receipt code
                 <input name="c2bReceipt" id="posC2bReceipt" type="text" maxlength="20" placeholder="e.g. SL84K92M1P" autocomplete="off" autocapitalize="characters">
             </label>
+            <label class="posField" id="posBalanceMethodField" hidden>Pay remaining balance by
+                <select name="balanceMethod" id="posBalanceMethod">
+                    <option value="">Choose payment method</option>
+                    <option value="cash">Cash</option>
+                    <option value="mpesa">M-Pesa prompt</option>
+                </select>
+            </label>
             <p class="posPaymentHint" id="posPaymentHint">Cash sales are recorded as paid immediately.</p>
             <button class="primaryAction posSubmit" id="posSubmit" type="submit">Complete cash sale</button>
             <p class="formFeedback" id="posFeedback" role="status" aria-live="polite"></p>

@@ -245,12 +245,16 @@ async function applyMpesaCallback(checkoutRequestId, callback) {
         }
         const receipt = String(callback.receipt || "").trim();
         const receivedAmount = Number(callback.amount);
+        const splitMpesaAmount = Math.round(Number(order.paymentBreakdown?.mpesaAmount || 0) * 100) / 100;
+        const expectedAmount = splitMpesaAmount > 0 ? splitMpesaAmount : Number(order.total);
         const amountMatches = Number.isFinite(receivedAmount)
-            && Math.round(receivedAmount) === Math.round(Number(order.total));
+            && Math.round(receivedAmount * 100) === Math.round(expectedAmount * 100);
         order.paymentStatus = successful
             ? receipt && amountMatches ? "pending" : "review_required"
             : callback.resultCode === 1032 ? "cancelled" : "failed";
-        order.paymentMethod = "M-Pesa STK Push";
+        order.paymentMethod = splitMpesaAmount > 0
+            ? "M-Pesa C2B + M-Pesa STK Push"
+            : "M-Pesa STK Push";
         order.paymentResultCode = callback.resultCode;
         order.paymentResultDescription = String(callback.resultDescription || "").slice(0, 255);
         order.mpesa = {
@@ -275,8 +279,10 @@ async function applyMpesaCallback(checkoutRequestId, callback) {
 
     const receipt = String(snapshot.mpesa?.receipt || "").trim();
     const receivedAmount = Number(snapshot.mpesa?.amount);
+    const splitMpesaAmount = Math.round(Number(snapshot.paymentBreakdown?.mpesaAmount || 0) * 100) / 100;
+    const expectedAmount = splitMpesaAmount > 0 ? splitMpesaAmount : Number(snapshot.total);
     const amountMatches = Number.isFinite(receivedAmount)
-        && Math.round(receivedAmount) === Math.round(Number(snapshot.total));
+        && Math.round(receivedAmount * 100) === Math.round(expectedAmount * 100);
     if (snapshot.paymentResultCode !== 0 || !receipt || !amountMatches){
         return snapshot;
     }

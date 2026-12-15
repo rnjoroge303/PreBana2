@@ -88,7 +88,7 @@ async function recordPayment(payment){
     return collection.findOne({ _id: receipt });
 }
 
-async function findLatestUnredeemedC2bPayment(phone, amount){
+async function findLatestUnredeemedC2bPayment(phone, amount, maxAmount){
     const normalizedPhone = normalizePhone(phone);
     if (!normalizedPhone){
         throw new Error("A valid payer phone is required to find an M-Pesa payment.");
@@ -102,6 +102,11 @@ async function findLatestUnredeemedC2bPayment(phone, amount){
     };
     if (expectedAmount !== null){
         filter.amount = getAmountFilter(expectedAmount);
+    } else if (maxAmount !== undefined){
+        const maximum = getExpectedAmount(maxAmount);
+        if (maximum !== null){
+            filter.amount = { $lte: maximum };
+        }
     }
     const [payment] = await collection.find(filter)
         .sort({ paidAt: -1, _id: -1 })
@@ -123,7 +128,7 @@ async function findLatestC2bPaymentByPhone(phone){
     return payment || null;
 }
 
-async function findUnredeemedC2bPayment({ receipt, phone, query, amount } = {}){
+async function findUnredeemedC2bPayment({ receipt, phone, query, amount, maxAmount } = {}){
     const expectedAmount = getExpectedAmount(amount);
     const submittedReceipt = String(receipt || "").trim();
     if (submittedReceipt){
@@ -133,6 +138,7 @@ async function findUnredeemedC2bPayment({ receipt, phone, query, amount } = {}){
         }
         const filter = { _id: normalizedReceipt, redeemedAt: null };
         if (expectedAmount !== null) filter.amount = getAmountFilter(expectedAmount);
+        else if (maxAmount !== undefined) filter.amount = { $lte: getExpectedAmount(maxAmount) };
         return (await getPaymentsCollection()).findOne(filter);
     }
 
@@ -144,7 +150,11 @@ async function findUnredeemedC2bPayment({ receipt, phone, query, amount } = {}){
     }
     const normalizedPhone = normalizePhone(lookup);
     if (normalizedPhone){
-        return findLatestUnredeemedC2bPayment(normalizedPhone, expectedAmount === null ? undefined : expectedAmount);
+        return findLatestUnredeemedC2bPayment(
+            normalizedPhone,
+            expectedAmount === null ? undefined : expectedAmount,
+            maxAmount
+        );
     }
 
     const normalizedReceipt = normalizeReceipt(lookup);

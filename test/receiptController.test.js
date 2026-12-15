@@ -9,6 +9,7 @@ test("admin receipt page offers thermal printing and an admin PDF download", asy
         paymentStatus: "pending",
         total: 10,
         mpesa: { payerName: "M-Pesa Payer" },
+        paymentBreakdown: { c2bAmount: 6, cashAmount: 4, mpesaAmount: 0 },
         customer: { name: "Customer", phone: "+254700000000", address: "Nairobi" },
         items: [{ name: "Lotion", quantity: 1, lineTotal: 10 }]
     };
@@ -34,6 +35,9 @@ test("admin receipt page offers thermal printing and an admin PDF download", asy
     assert.match(html, /<span>Recipient<\/span><span>Customer<\/span>/);
     assert.match(html, /PENDING/);
     assert.match(html, /Order total: KSh 10/);
+    assert.match(html, /Payment breakdown/);
+    assert.match(html, /M-Pesa \/ Redeem<\/span><strong>KSh 6/);
+    assert.match(html, /Cash<\/span><strong>KSh 4/);
 
     assert.doesNotMatch(html, /window\.addEventListener\("load", \(\) => window\.print\(\)/);
 

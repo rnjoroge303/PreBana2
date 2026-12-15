@@ -15,6 +15,8 @@
         const c2bLookupType = document.getElementById("posC2bLookupType");
         const c2bReceiptField = document.getElementById("posC2bReceiptField");
         const c2bReceiptInput = document.getElementById("posC2bReceipt");
+        const balanceMethodField = document.getElementById("posBalanceMethodField");
+        const balanceMethod = document.getElementById("posBalanceMethod");
         const feedback = document.getElementById("posFeedback");
         const submitButton = document.getElementById("posSubmit");
         const paymentHint = document.getElementById("posPaymentHint");
@@ -92,17 +94,19 @@
         function setPaymentMethod(){
             const isMpesa = methodSelect.value === "mpesa";
             const isManualPayment = methodSelect.value === "mpesa_manual";
+            const isMpesaBalance = isManualPayment && balanceMethod.value === "mpesa";
             const usePhoneLookup = isMpesa || (isManualPayment && c2bLookupType.value === "phone");
             const useReceiptLookup = isManualPayment && c2bLookupType.value === "receipt";
             c2bLookupTypeField.hidden = !isManualPayment;
             c2bLookupType.disabled = !isManualPayment;
-            phoneField.hidden = !usePhoneLookup;
-            phoneInput.disabled = !usePhoneLookup;
-            phoneInput.required = usePhoneLookup;
+            phoneField.hidden = !(usePhoneLookup || isMpesaBalance);
+            phoneInput.disabled = !(usePhoneLookup || isMpesaBalance);
+            phoneInput.required = usePhoneLookup || isMpesaBalance;
             phoneInput.placeholder = "0712345678";
             c2bReceiptField.hidden = !useReceiptLookup;
             c2bReceiptInput.disabled = !useReceiptLookup;
             c2bReceiptInput.required = useReceiptLookup;
+            balanceMethodField.hidden = !isManualPayment || balanceMethodField.dataset.visible !== "true";
             paymentHint.textContent = isMpesa
                 ? "An STK prompt will be sent to this phone. The sale is confirmed after payment is received."
                 : isManualPayment
@@ -158,8 +162,13 @@
             renderCart();
         });
 
-        methodSelect.addEventListener("change", setPaymentMethod);
+        methodSelect.addEventListener("change", () => {
+            balanceMethodField.dataset.visible = "false";
+            balanceMethod.value = "";
+            setPaymentMethod();
+        });
         c2bLookupType.addEventListener("change", setPaymentMethod);
+        balanceMethod.addEventListener("change", setPaymentMethod);
         c2bReceiptInput.addEventListener("input", () => {
             c2bReceiptInput.value = c2bReceiptInput.value.toUpperCase();
         });
@@ -187,6 +196,14 @@
                     body: JSON.stringify(body)
                 });
                 const result = await response.json();
+                if (!response.ok && result.requiresBalancePayment){
+                    balanceMethodField.dataset.visible = "true";
+                    balanceMethod.value = "";
+                    setPaymentMethod();
+                    feedback.textContent = result.error;
+                    submitButton.textContent = "Complete remaining payment";
+                    return;
+                }
                 if (!response.ok) throw new Error(result.error || "Sale could not be completed.");
 
                 cart.clear();

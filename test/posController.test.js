@@ -125,13 +125,15 @@ function installPosDependencies(stkResponse = {}) {
                 .sort((left, right) => String(right.paidAt || "").localeCompare(String(left.paidAt || ""))
                     || String(right.receipt).localeCompare(String(left.receipt)))[0] || null;
         },
-        async findUnredeemedC2bPayment({ receipt, phone, query, amount } = {}) {
+        async findUnredeemedC2bPayment({ receipt, phone, query, amount, maxAmount } = {}) {
             const lookup = String(receipt || phone || query || "").trim();
             if (/^[A-Z0-9]{6,20}$/i.test(lookup) && receipt){
                 const payment = payments.get(lookup.toUpperCase());
                 return payment && !payment.redeemedAt
                     && (amount === undefined
                         || Math.round(Number(payment.amount) * 100) === Math.round(Number(amount) * 100))
+                    && (maxAmount === undefined
+                        || Math.round(Number(payment.amount) * 100) <= Math.round(Number(maxAmount) * 100))
                     ? payment
                     : null;
             }
@@ -144,7 +146,9 @@ function installPosDependencies(stkResponse = {}) {
                     && payment.phone === formattedPhone
                     && !payment.redeemedAt
                     && (amount === undefined
-                        || Math.round(Number(payment.amount) * 100) === Math.round(Number(amount) * 100)))
+                        || Math.round(Number(payment.amount) * 100) === Math.round(Number(amount) * 100))
+                    && (maxAmount === undefined
+                        || Math.round(Number(payment.amount) * 100) <= Math.round(Number(maxAmount) * 100)))
                 .sort((left, right) => String(right.paidAt || "").localeCompare(String(left.paidAt || ""))
                     || String(right.receipt).localeCompare(String(left.receipt)))[0] || null;
         },
@@ -571,11 +575,58 @@ test("POS redeems a C2B receipt only when it matches the cart total", async () =
             }), wrongAmountResponse, (error) => { throw error; });
 
             assert.equal(wrongAmountResponse.statusCode, 409);
-            assert.match(wrongAmountResponse.body.error, /does not match this sale total/);
+            assert.match(wrongAmountResponse.body.error, /more than this sale total/);
             assert.equal(wrongAmountDependencies.payments.get("C2BRECEIPT2").redeemedAt, null);
         } finally {
             wrongAmountDependencies.restore();
         }
+    } finally {
+        dependencies.restore();
+    }
+});
+
+test("POS applies a partial C2B redemption and records the cash balance", async () => {
+    const dependencies = installPosDependencies();
+    dependencies.payments.set("C2BPART1", {
+        receipt: "C2BPART1",
+        phone: "254712345678",
+        amount: 250,
+        source: "c2b",
+        paidAt: "2026-12-09T10:00:00.000Z",
+        redeemedAt: null
+    });
+    try {
+        const controller = dependencies.loadController();
+        const lookupRequest = request({
+            items: [{ productId: "PB-TEST-1", quantity: 2 }],
+            paymentMethod: "mpesa_manual",
+            paymentPhone: "0712345678"
+        });
+        const lookupResponse = createResponse();
+        await controller.createSale(lookupRequest, lookupResponse, (error) => { throw error; });
+
+        assert.equal(lookupResponse.statusCode, 409);
+        assert.equal(lookupResponse.body.requiresBalancePayment, true);
+        assert.equal(lookupResponse.body.c2bAmount, 250);
+        assert.equal(lookupResponse.body.balanceAmount, 250);
+        assert.equal(dependencies.payments.get("C2BPART1").redeemedAt, null);
+
+        const completeRequest = request({
+            items: [{ productId: "PB-TEST-1", quantity: 2 }],
+            paymentMethod: "mpesa_manual",
+            paymentPhone: "0712345678",
+            balanceMethod: "cash"
+        });
+        const completeResponse = createResponse();
+        await controller.createSale(completeRequest, completeResponse, (error) => { throw error; });
+
+        assert.equal(completeResponse.statusCode, 201);
+        assert.equal(completeResponse.body.paymentStatus, "paid");
+        assert.equal(dependencies.orders[0].total, 500);
+        assert.equal(dependencies.orders[0].paymentBreakdown.c2bAmount, 250);
+        assert.equal(dependencies.orders[0].paymentBreakdown.cashAmount, 250);
+        assert.equal(dependencies.orders[0].paymentMethod, "M-Pesa C2B + Cash");
+        assert.equal(dependencies.payments.get("C2BPART1").redeemedBy, dependencies.orders[0].id);
     } finally {
         dependencies.restore();
     }
