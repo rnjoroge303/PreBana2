@@ -75,17 +75,6 @@
         </form>
     </section>
 </div>
-<section class="adminCard mpesaVerificationCard" aria-labelledby="mpesaVerificationTitle">
-    <h3 id="mpesaVerificationTitle">Verify a payment already made</h3>
-    <p class="panelDescription">Enter the payer phone to find the newest unused payment, or enter an M-Pesa receipt code to find that exact payment. A receipt code also works when the payer phone is unavailable. Each payment can only be redeemed once.</p>
-    <form id="mpesaVerificationForm" class="mpesaVerificationForm">
-        <label class="posField">Payer phone number or M-Pesa receipt code
-            <input name="paymentLookup" type="text" maxlength="100" required autocomplete="off" placeholder="07XX XXX XXX or receipt code">
-        </label>
-        <button class="primaryAction" id="mpesaVerificationSubmit" type="submit">Find payment and redeem</button>
-    </form>
-    <p class="formFeedback" id="mpesaVerificationFeedback" role="status" aria-live="polite"></p>
-</section>
 <section class="adminCard receivedC2bPaymentsCard" aria-labelledby="receivedC2bPaymentsTitle">
     <div class="tableToolbar">
         <div>

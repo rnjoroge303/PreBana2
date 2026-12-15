@@ -21,7 +21,6 @@
         const submitButton = document.getElementById("posSubmit");
         const paymentHint = document.getElementById("posPaymentHint");
         const cart = new Map();
-        const verificationForm = document.getElementById("mpesaVerificationForm");
         const c2bPaymentsSearchForm = document.getElementById("receivedC2bPaymentsSearchForm");
         const c2bPaymentsSearchInput = c2bPaymentsSearchForm.elements.search;
         const c2bPaymentRows = document.getElementById("receivedC2bPaymentRows");
@@ -41,8 +40,6 @@
             const link = document.createElement("a");
             link.className = "posReceiptButton";
             link.href = url;
-            link.target = "_blank";
-            link.rel = "noopener noreferrer";
             link.textContent = "Open receipt";
             container.append(link);
         }
@@ -225,33 +222,6 @@
                 feedback.classList.add("formFeedbackError");
             } finally{
                 submitButton.disabled = cart.size === 0;
-            }
-        });
-
-        verificationForm.addEventListener("submit", async (event) => {
-            event.preventDefault();
-            const verificationButton = document.getElementById("mpesaVerificationSubmit");
-            const verificationFeedback = document.getElementById("mpesaVerificationFeedback");
-            verificationButton.disabled = true;
-            verificationFeedback.textContent = "Searching for the payment...";
-            verificationFeedback.classList.remove("formFeedbackError");
-            try{
-                const response = await fetch(`${posWorkspaceBase}/payments/redeem`, {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify(Object.fromEntries(new FormData(verificationForm).entries()))
-                });
-                const result = await response.json();
-                if (!response.ok) throw new Error(result.error || "The payment could not be verified.");
-                verificationFeedback.textContent = `Payment ${result.paymentReference} confirmed for ${currency(result.total)} and redeemed.`;
-                verificationForm.reset();
-                appendReceiptButton(verificationFeedback, result.receiptUrl);
-                loadC2bPayments();
-            } catch(error){
-                verificationFeedback.textContent = error.message;
-                verificationFeedback.classList.add("formFeedbackError");
-            } finally{
-                verificationButton.disabled = false;
             }
         });
 

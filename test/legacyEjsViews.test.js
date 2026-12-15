@@ -100,24 +100,22 @@ test("POS presents receipt links as visible receipt buttons", async () => {
     const styles = await fs.readFile(path.join(__dirname, "..", "public", "styles", "css", "admin.css"), "utf8");
 
     assert.match(script, /function appendReceiptButton\(container, url\)/);
-    assert.equal((script.match(/appendReceiptButton\(/g) || []).length, 4);
+    assert.equal((script.match(/appendReceiptButton\(/g) || []).length, 3);
+    assert.doesNotMatch(script, /link\.target\s*=\s*"_blank"/);
     assert.doesNotMatch(script, /window\.open\("about:blank", "_blank"\)/);
     assert.doesNotMatch(script, /searchParams\.set\("print", "1"\)/);
     assert.match(styles, /\.posReceiptButton\s*\{[^}]*min-height:\s*38px;[^}]*background:\s*#347b57;[^}]*color:\s*#fff;/s);
 });
 
-test("POS payment verification accepts either payer phone or receipt code", async () => {
+test("POS manual payment lookup accepts payer phone or receipt code", async () => {
     const html = await ejs.renderFile(path.join(viewsDirectory, "admin", "includes", "pos.ejs"), {
         products: [],
         workspaceBase: "/pre/staff"
     });
 
-    assert.match(html, /Payer phone number or M-Pesa receipt code/);
-    assert.match(html, /name="paymentLookup" type="text"/);
     assert.match(html, /name="c2bLookupType" id="posC2bLookupType"/);
     assert.match(html, /name="paymentPhone" id="posPaymentPhone"/);
     assert.match(html, /name="c2bReceipt" id="posC2bReceipt"/);
-    assert.match(html, /receipt code also works when the payer phone is unavailable/i);
 });
 
 test("admin staff activity panel displays a safe one-year audit trail", async () => {
