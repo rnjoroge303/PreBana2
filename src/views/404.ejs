@@ -3,12 +3,56 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Document</title>
+    <meta name="theme-color" content="#fff8fb">
+    <title>Page not found | PreBana</title>
+    <link rel="stylesheet" href="/styles/css/404.css">
 </head>
 <body>
-    <div class="error">
-        <p>Page not Found</p>
-        <button><a href="/">Back To Store</a></button>
-    </div>
+    <main class="notFoundPage">
+        <section class="notFoundCard" aria-labelledby="notFoundTitle">
+            <div class="notFoundVisual" aria-hidden="true">
+                <span class="notFoundCode">404</span>
+            </div>
+            <p class="notFoundEyebrow">PAGE NOT FOUND</p>
+            <h1 id="notFoundTitle">We could not find that page</h1>
+            <p class="notFoundMessage">
+                The link may be incorrect or the page may no longer be available.
+            </p>
+            <div class="notFoundActions">
+                <button type="button" class="notFoundPrimary" id="previousRouteButton">
+                    Go to previous page
+                </button>
+                <a class="notFoundSecondary" href="<%= fallbackUrl %>">
+                    <%= fallbackLabel %>
+                </a>
+            </div>
+        </section>
+    </main>
+    <script>
+        (() => {
+            const button = document.getElementById("previousRouteButton");
+            const fallbackUrl = <%- JSON.stringify(fallbackUrl) %>;
+
+            button.addEventListener("click", () => {
+                const referrer = document.referrer;
+                let hasSafePreviousPage = false;
+
+                if (referrer) {
+                    try {
+                        const referrerUrl = new URL(referrer);
+                        hasSafePreviousPage = referrerUrl.origin === window.location.origin
+                            && referrer !== window.location.href;
+                    } catch {}
+                }
+
+                if (hasSafePreviousPage && window.history.length > 1) {
+                    window.history.back();
+                    return;
+                }
+
+                window.location.href = fallbackUrl;
+            });
+        })();
+    </script>
 </body>
 </html>

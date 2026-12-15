@@ -118,8 +118,6 @@
                 const receiptPath = `/pre/orders/${encodeURIComponent(order.id)}/receipt`;
                 receiptActions.className = "orderReceiptActions";
                 printReceipt.href = receiptPath;
-                printReceipt.target = "_blank";
-                printReceipt.rel = "noopener";
                 printReceipt.textContent = "Print thermal receipt";
                 downloadReceipt.href = `${receiptPath}.pdf`;
                 downloadReceipt.textContent = "Download PDF";

@@ -92,7 +92,7 @@
                 const base = button.dataset.channel === "physical"
                     ? `/pre/admin/pos/sales/${orderId}/receipt`
                     : `/pre/admin/orders/${orderId}/receipt`;
-                window.open(base, "_blank", "noopener,noreferrer");
+                window.location.href = base;
             });
         });
         function updateOrderCount(){

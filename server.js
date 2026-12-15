@@ -74,7 +74,30 @@ app.use((req, res, next) => {
 });
 app.use('/pre', mainRoutes);
 app.get('/', (req, res) => res.status(200).redirect('/pre/store'));
-app.use((req, res) => res.status(404).render('404.ejs'));
+app.use((req, res) => {
+  const pathname = String(req.originalUrl || req.path || '').split('?')[0];
+
+  let fallbackUrl = '/pre/store';
+  let fallbackLabel = 'Back to store';
+  if (/^\/pre\/admin(?:\/|$)/.test(pathname)) {
+    fallbackUrl = '/pre/admin';
+    fallbackLabel = 'Back to admin dashboard';
+  } else if (/^\/pre\/staff(?:\/|$)/.test(pathname)) {
+    fallbackUrl = '/pre/staff';
+    fallbackLabel = 'Back to staff dashboard';
+  } else if (/^\/pre\/orders(?:\/|$)/.test(pathname)) {
+    fallbackUrl = '/pre/orders';
+    fallbackLabel = 'Back to my orders';
+  } else if (/^\/pre\/checkout(?:\/|$)/.test(pathname)) {
+    fallbackUrl = '/pre/store';
+    fallbackLabel = 'Back to store';
+  } else if (/^\/pre\/client(?:\/|$)/.test(pathname)) {
+    fallbackUrl = '/pre/store';
+    fallbackLabel = 'Back to store';
+  }
+
+  return res.status(404).render('404.ejs', { fallbackUrl, fallbackLabel });
+});
 
 if (require.main === module) {
   authController.initializeUserStore()

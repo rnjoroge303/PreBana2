@@ -6,6 +6,35 @@ const ejs = require("ejs");
 
 const viewsDirectory = path.join(__dirname, "..", "src", "views");
 
+test("404 page provides previous-page and parent-route actions", async () => {
+    const html = await ejs.renderFile(path.join(viewsDirectory, "404.ejs"), {
+        fallbackUrl: "/pre/admin",
+        fallbackLabel: "Back to admin dashboard"
+    });
+    const css = await fs.readFile(path.join(__dirname, "..", "public", "styles", "css", "404.css"), "utf8");
+
+    assert.match(html, /We could not find that page/);
+    assert.match(html, /Go to previous page/);
+    assert.match(html, /href="\/pre\/admin"/);
+    assert.match(html, /window\.history\.back\(\)/);
+    assert.match(css, /\.notFoundCard\s*\{/);
+    assert.match(css, /@media\s*\(max-width:\s*480px\)/);
+});
+
+test("client, admin, and staff receipt links stay in the current tab", async () => {
+    const files = [
+        "client/orders.ejs",
+        "admin/includes/acc.ejs",
+        "admin/includes/orders.ejs",
+        "admin/includes/staffCustomers.ejs",
+        "admin/includes/pos-script.ejs"
+    ];
+    for (const file of files) {
+        const source = await fs.readFile(path.join(viewsDirectory, file), "utf8");
+        assert.doesNotMatch(source, /window\.open\([^)]*\/receipt|target\s*=\s*["_']_blank["']/i);
+    }
+});
+
 test("checkout shows the order number while the M-Pesa prompt is pending", async () => {
     const html = await ejs.renderFile(path.join(viewsDirectory, "client", "checkout.ejs"), {
         products: [],

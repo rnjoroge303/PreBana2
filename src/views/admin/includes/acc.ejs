@@ -163,7 +163,7 @@
 			if (!orderId) {
 				return;
 			}
-			window.open(`/pre/admin/orders/${encodeURIComponent(orderId)}/receipt`, "_blank", "noopener,noreferrer");
+			window.location.href = `/pre/admin/orders/${encodeURIComponent(orderId)}/receipt`;
 		});
 	});
 

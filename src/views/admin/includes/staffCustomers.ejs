@@ -38,7 +38,9 @@
     <script>
         (() => {
             document.querySelectorAll("[data-staff-receipt]").forEach((button) => {
-                button.addEventListener("click", () => window.open(`/pre/staff/orders/${encodeURIComponent(button.dataset.staffReceipt)}/receipt`, "_blank", "noopener,noreferrer"));
+                button.addEventListener("click", () => {
+                    window.location.href = `/pre/staff/orders/${encodeURIComponent(button.dataset.staffReceipt)}/receipt`;
+                });
             });
             document.querySelectorAll("[data-staff-label]").forEach((button) => {
                 button.addEventListener("click", () => window.open(`/pre/staff/orders/${encodeURIComponent(button.dataset.staffLabel)}/shipping-label`, "_blank", "noopener,noreferrer"));
