@@ -41,6 +41,12 @@ function escapeHtml(value) {
 }
 
 function buildShippingLabelHtml(order) {
+    const isShopPickup = order.fulfillmentType === "shop_pickup";
+    const shippingDetails = isShopPickup
+        ? `<div><strong>Fulfillment:</strong> Shop pickup</div>
+        <div><strong>Collection:</strong> Collect from shop</div>`
+        : `<div><strong>County:</strong> ${escapeHtml(order.shippingCounty || order.customer?.county || "N/A")}</div>
+        <div><strong>Ship to:</strong> ${escapeHtml(order.customer?.address || "N/A")}</div>`;
     return `<!doctype html>
 <html lang="en">
 <head>
@@ -64,12 +70,11 @@ function buildShippingLabelHtml(order) {
         <div><strong>Order ID:</strong> ${escapeHtml(order.id)}</div>
         <div><strong>Customer:</strong> ${escapeHtml(order.customer?.name || "N/A")}</div>
         <div><strong>Phone:</strong> ${escapeHtml(order.customer?.phone || "N/A")}</div>
-        <div><strong>County:</strong> ${escapeHtml(order.shippingCounty || order.customer?.county || "N/A")}</div>
+        ${shippingDetails}
       </div>
       <div class="meta">
         <div><strong>Payment:</strong> ${escapeHtml(order.paymentStatus || "pending")}</div>
         <div><strong>Items:</strong> ${Number(Array.isArray(order.items) ? order.items.reduce((sum, item) => sum + (Number(item.quantity) || 0), 0) : 0)}</div>
-        <div><strong>Ship to:</strong> ${escapeHtml(order.customer?.address || "N/A")}</div>
       </div>
     </div>
     <div class="box">
@@ -382,10 +387,15 @@ async function placeOrder(req, res, next) {
         const customerName = String(req.body.customerName || "").trim();
         const phone = String(req.body.phone || "").trim();
         const paymentPhone = String(req.body.paymentPhone || phone).trim();
+        const fulfillmentType = String(req.body.fulfillmentType || "parcel_delivery").trim();
         const address = String(req.body.address || "").trim();
         const county = String(req.body.county || "").trim();
         const note = String(req.body.note || "").trim();
         const cart = normalizeCart(req.body.items);
+        if (!["shop_pickup", "parcel_delivery"].includes(fulfillmentType)) {
+            return res.status(400).json({ error: "Choose shop pickup or parcel delivery." });
+        }
+        const isShopPickup = fulfillmentType === "shop_pickup";
 
         if (!customerName || customerName.length > 100) {
             return res.status(400).json({ error: "Enter your name (up to 100 characters)." });
@@ -396,10 +406,10 @@ async function placeOrder(req, res, next) {
         if (!/^\+?[0-9][0-9\s()-]{6,19}$/.test(paymentPhone)) {
             return res.status(400).json({ error: "Enter a valid M-Pesa paying phone number." });
         }
-        if (!address || address.length > 300) {
+        if (!isShopPickup && (!address || address.length > 300)) {
             return res.status(400).json({ error: "Enter a delivery address (up to 300 characters)." });
         }
-        if (!shippingStore.COUNTIES.includes(county)) {
+        if (!isShopPickup && !shippingStore.COUNTIES.includes(county)) {
             return res.status(400).json({ error: "Choose a valid delivery county." });
         }
         if (note.length > 500) {
@@ -427,7 +437,7 @@ async function placeOrder(req, res, next) {
         const items = stockCheck.itemsForOrder;
         const shippingRates = await shippingStore.readRates();
         const subtotal = items.reduce((sum, item) => sum + item.lineTotal, 0);
-        const shippingFee = Number(shippingRates[county] || 0);
+        const shippingFee = isShopPickup ? 0 : Number(shippingRates[county] || 0);
 
         const order = {
             id: `PB-${new Date().toISOString().slice(0, 10).replaceAll("-", "")}-${crypto.randomBytes(3).toString("hex").toUpperCase()}`,
@@ -436,14 +446,15 @@ async function placeOrder(req, res, next) {
                 name: customerName,
                 email: req.authUser.email,
                 phone,
-                address,
-                county
+                address: isShopPickup ? "" : address,
+                county: isShopPickup ? "" : county
             },
             paymentPhone,
             items,
             subtotal,
             shippingFee,
-            shippingCounty: county,
+            fulfillmentType,
+            shippingCounty: isShopPickup ? "" : county,
             total: subtotal + shippingFee,
             note,
             status: "received",

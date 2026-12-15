@@ -6,6 +6,20 @@ const ejs = require("ejs");
 
 const viewsDirectory = path.join(__dirname, "..", "src", "views");
 
+test("checkout offers shop pickup and conditional parcel delivery fields", async () => {
+    const html = await ejs.renderFile(path.join(viewsDirectory, "client", "checkout.ejs"), {
+        products: [],
+        customerEmail: "customer@example.com",
+        counties: ["Nairobi"],
+        shippingRates: { Nairobi: 200 }
+    });
+
+    assert.match(html, /name="fulfillmentType" value="shop_pickup"/);
+    assert.match(html, /name="fulfillmentType" value="parcel_delivery"/);
+    assert.match(html, /id="parcelDeliveryFields"/);
+    assert.match(html, /setFulfillmentMethod/);
+});
+
 test("404 page provides previous-page and parent-route actions", async () => {
     const html = await ejs.renderFile(path.join(viewsDirectory, "404.ejs"), {
         fallbackUrl: "/pre/admin",

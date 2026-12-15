@@ -159,6 +159,73 @@
     color: #78847d;
 }
 
+.fulfillmentChoices {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin: 8px 0 4px;
+    padding: 14px;
+    border: 1px solid #e1e6e1;
+    border-radius: 6px;
+}
+
+.fulfillmentChoices legend {
+    padding: 0 5px;
+    color: #203b35;
+    font-size: 0.72rem;
+    font-weight: 700;
+}
+
+.checkoutForm .fulfillmentChoice {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    min-width: 0;
+    margin: 0;
+    padding: 10px;
+    border: 1px solid #e1e6e1;
+    border-radius: 6px;
+    color: #52645d;
+    font-weight: 500;
+}
+
+.checkoutForm .fulfillmentChoice:has(input:checked) {
+    border-color: #78998a;
+    background: #f5f8f6;
+}
+
+.checkoutForm .fulfillmentChoice input[type="radio"] {
+    width: 16px;
+    min-height: 16px;
+    flex: 0 0 16px;
+    margin: 1px 0 0;
+    accent-color: #275347;
+}
+
+.fulfillmentChoice span {
+    display: grid;
+    gap: 3px;
+}
+
+.fulfillmentChoice strong {
+    color: #203b35;
+    font-size: 0.74rem;
+}
+
+.fulfillmentChoice small {
+    color: #82908a;
+    line-height: 1.45;
+}
+
+#parcelDeliveryFields[hidden] {
+    display: none;
+}
+
+#parcelDeliveryFields {
+    display: grid;
+    gap: 8px;
+}
+
 .paymentPhoneChoices {
     display: grid;
     gap: 10px;
@@ -465,6 +532,10 @@
     }
 
     .checkoutLayout {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .fulfillmentChoices {
         grid-template-columns: minmax(0, 1fr);
     }
 

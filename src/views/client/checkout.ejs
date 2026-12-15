@@ -48,6 +48,17 @@
                     <label for="customerPhone">Phone number</label>
                     <input id="customerPhone" name="phone" type="tel" autocomplete="tel" maxlength="20" required
                         placeholder="e.g. +254 712 345 678">
+                    <fieldset class="fulfillmentChoices">
+                        <legend>How would you like to receive your order?</legend>
+                        <label class="fulfillmentChoice" for="shopPickup">
+                            <input id="shopPickup" type="radio" name="fulfillmentType" value="shop_pickup">
+                            <span><strong>Shop pickup</strong><small>Collect the order directly from the shop</small></span>
+                        </label>
+                        <label class="fulfillmentChoice" for="parcelDelivery">
+                            <input id="parcelDelivery" type="radio" name="fulfillmentType" value="parcel_delivery" checked>
+                            <span><strong>Parcel delivery</strong><small>Have your order delivered to your address</small></span>
+                        </label>
+                    </fieldset>
                     <fieldset class="paymentPhoneChoices">
                         <legend>Which number should receive the M-Pesa prompt?</legend>
                         <label class="paymentPhoneChoice" for="payOnDeliveryPhone">
@@ -66,16 +77,18 @@
                                 placeholder="e.g. +254 712 345 678" disabled>
                         </div>
                     </fieldset>
-                    <label for="deliveryCounty">County</label>
-                    <select id="deliveryCounty" name="county" required>
-                        <option value="">Choose your county</option>
-                        <% (typeof counties !== "undefined" ? counties : []).forEach((county) => { %>
-                            <option value="<%= county %>"><%= county %></option>
-                        <% }); %>
-                    </select>
-                    <label for="deliveryAddress">Delivery address</label>
-                    <textarea id="deliveryAddress" name="address" autocomplete="street-address" rows="3" maxlength="300"
-                        required placeholder="Building, street, area, and town"></textarea>
+                    <div id="parcelDeliveryFields">
+                        <label for="deliveryCounty">County</label>
+                        <select id="deliveryCounty" name="county" required>
+                            <option value="">Choose your county</option>
+                            <% (typeof counties !== "undefined" ? counties : []).forEach((county) => { %>
+                                <option value="<%= county %>"><%= county %></option>
+                            <% }); %>
+                        </select>
+                        <label for="deliveryAddress">Delivery address</label>
+                        <textarea id="deliveryAddress" name="address" autocomplete="street-address" rows="3" maxlength="300"
+                            required placeholder="Building, street, area, and town"></textarea>
+                    </div>
                     <label for="orderNote">Order note <span>Optional</span></label>
                     <textarea id="orderNote" name="note" rows="2" maxlength="500"
                         placeholder="Anything else we should know?"></textarea>
@@ -172,6 +185,9 @@
         const ownPaymentPhoneField = document.getElementById("ownPaymentPhoneField");
         const deliveryPhonePreview = document.getElementById("deliveryPhonePreview");
         const deliveryCountyInput = document.getElementById("deliveryCounty");
+        const parcelDeliveryFields = document.getElementById("parcelDeliveryFields");
+        const parcelDeliveryInput = document.getElementById("parcelDelivery");
+        const shopPickupInput = document.getElementById("shopPickup");
         const orderShippingFee = document.getElementById("orderShippingFee");
         let currentOrderId = null;
         let cart = [];
@@ -232,8 +248,30 @@
         });
 
         function currentShippingFee(){
+            if (shopPickupInput.checked) return 0;
             return Number(shippingRates[deliveryCountyInput.value] || 0);
         }
+
+        function setFulfillmentMethod() {
+            const isParcel = parcelDeliveryInput.checked;
+            parcelDeliveryFields.hidden = !isParcel;
+            deliveryCountyInput.disabled = !isParcel;
+            deliveryCountyInput.required = isParcel;
+            document.getElementById("deliveryAddress").disabled = !isParcel;
+            document.getElementById("deliveryAddress").required = isParcel;
+            if (!isParcel) {
+                deliveryCountyInput.value = "";
+                document.getElementById("deliveryAddress").value = "";
+            }
+            orderShippingFee.textContent = isParcel
+                ? (deliveryCountyInput.value ? formatPrice(currentShippingFee()) : "Choose a county")
+                : "Free";
+            setFulfillmentMethod();
+        }
+
+        document.querySelectorAll('input[name="fulfillmentType"]').forEach((choice) => {
+            choice.addEventListener("change", setFulfillmentMethod);
+        });
 
         deliveryCountyInput.addEventListener("change", () => {
             const fee = currentShippingFee();
@@ -351,6 +389,7 @@
                         paymentPhone: selectedPaymentPhone(),
                         address: formData.get("address"),
                         county: formData.get("county"),
+                        fulfillmentType: formData.get("fulfillmentType"),
                         note: formData.get("note"),
                         checkoutKey,
                         items: cart

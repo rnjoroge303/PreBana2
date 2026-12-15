@@ -382,6 +382,14 @@ router.delete('/admin/orders/:id', requireRole('admin'), async (req, res, next) 
 });
 router.use('/admin', requireRole('admin'), adminSubRoutes);
 router.use('/staff', requireRole('staff'), staffSubRoutes);
+router.use('/admin', requireRole('admin'), (req, res) => res.status(404).render('404.ejs', {
+    fallbackUrl: '/pre/admin',
+    fallbackLabel: 'Back to admin dashboard'
+}));
+router.use('/staff', requireRole('staff'), (req, res) => res.status(404).render('404.ejs', {
+    fallbackUrl: '/pre/staff',
+    fallbackLabel: 'Back to staff dashboard'
+}));
 
 
 module.exports = router;

@@ -118,8 +118,7 @@ test("checkout keeps stock unchanged until payment is confirmed and deducts once
                 customerName: "Customer",
                 phone: "+254712345678",
                 paymentPhone: "+254712345678",
-                address: "Nairobi",
-                county: "Nairobi",
+                fulfillmentType: "shop_pickup",
                 items: [{ productId: "PB-TEST-1", quantity: 2 }]
             },
             authUser: { id: "client-1", email: "customer@example.com" }
@@ -131,6 +130,10 @@ test("checkout keeps stock unchanged until payment is confirmed and deducts once
         assert.equal(products[0].stock, 5);
         const order = orders.get(response.body.orderId);
         assert.equal(order.inventoryDeducted, false);
+        assert.equal(order.fulfillmentType, "shop_pickup");
+        assert.equal(order.shippingFee, 0);
+        assert.equal(order.customer.address, "");
+        assert.equal(order.customer.county, "");
 
         await checkoutController.recordMpesaPush(order.id, "client-1", "254712345678", {
             CheckoutRequestID: "request-failed",

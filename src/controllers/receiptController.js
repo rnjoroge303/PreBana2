@@ -48,6 +48,7 @@ function buildThermalReceiptHtml(order, options = {}) {
     const customerLabel = options.customerLabel || "Customer page";
     const receiptTitle = options.receiptTitle || "Customer receipt";
     const totalLabel = order.paymentStatus === "paid" ? "Total paid" : "Order total";
+    const isShopPickup = order.fulfillmentType === "shop_pickup";
     const c2bAmount = Number(order.paymentBreakdown?.c2bAmount ?? (order.mpesa?.c2bAmount || 0));
     const cashAmount = Number(order.paymentBreakdown?.cashAmount ?? 0);
     const mpesaAmount = Number(order.paymentBreakdown?.mpesaAmount ?? 0);
@@ -105,11 +106,13 @@ function buildThermalReceiptHtml(order, options = {}) {
     ${order.salesChannel === "physical" ? `<div class="line"><span>Sold by</span><span>${escapeHtml(order.soldBy?.email || order.soldBy?.userId || "—")}</span></div>` : ""}
     <p class="section">Paid by</p>
     <div class="line"><span>M-Pesa phone</span><span>${escapeHtml(paymentPhone)}</span></div>
-    <p class="section">Delivery</p>
+    <p class="section">${isShopPickup ? "Shop pickup" : "Delivery"}</p>
     <div class="line"><span>Recipient</span><span>${escapeHtml(order.customer?.name || "—")}</span></div>
     <div class="line"><span>Phone</span><span>${escapeHtml(order.customer?.phone || "—")}</span></div>
-    <div class="line"><span>Location</span><span>${escapeHtml(order.customer?.address || "—")}</span></div>
-    <div class="line"><span>County</span><span>${escapeHtml(order.shippingCounty || order.customer?.county || "—")}</span></div>
+    ${isShopPickup
+        ? `<div class="line"><span>Collection</span><strong>Collect from shop</strong></div>`
+        : `<div class="line"><span>Location</span><span>${escapeHtml(order.customer?.address || "—")}</span></div>
+    <div class="line"><span>County</span><span>${escapeHtml(order.shippingCounty || order.customer?.county || "—")}</span></div>`}
     <div class="line"><span>Subtotal</span><span>${formatCurrency(order.subtotal ?? order.total)}</span></div>
     <div class="line"><span>Shipping fee</span><span>${formatCurrency(order.shippingFee || 0)}</span></div>
     <p class="section">Items</p>
@@ -175,6 +178,7 @@ function buildThermalReceiptPdf(order, options = {}) {
     const items = Array.isArray(order.items) ? order.items : [];
     const paymentPhone = order.paymentPhone || order.customer?.phone || "—";
     const receiptCode = order.mpesa?.receipt || order.paymentReference || "—";
+    const isShopPickup = order.fulfillmentType === "shop_pickup";
 
     addLine("PreBana Cosmetics", { bold: true, size: 14, gap: 2, maxLength: 30 });
     addLine(options.receiptTitle || "CUSTOMER RECEIPT", { bold: true, size: 10, gap: 5 });
@@ -200,11 +204,15 @@ function buildThermalReceiptPdf(order, options = {}) {
     addLine("PAID BY", { bold: true, size: 9, gap: 2 });
     addLine(`M-Pesa phone: ${paymentPhone}`);
     addLine("--------------------------------------");
-    addLine("DELIVERY", { bold: true, size: 9, gap: 2 });
+    addLine(isShopPickup ? "SHOP PICKUP" : "DELIVERY", { bold: true, size: 9, gap: 2 });
     addLine(`Recipient: ${order.customer?.name || "—"}`);
     addLine(`Phone: ${order.customer?.phone || "—"}`);
-    addLine(`Location: ${order.customer?.address || "—"}`);
-    addLine(`County: ${order.shippingCounty || order.customer?.county || "—"}`);
+    if (isShopPickup){
+        addLine("Collection: Collect from shop");
+    } else {
+        addLine(`Location: ${order.customer?.address || "—"}`);
+        addLine(`County: ${order.shippingCounty || order.customer?.county || "—"}`);
+    }
     addLine(`Subtotal: ${formatCurrency(order.subtotal ?? order.total)}`);
     addLine(`Shipping fee: ${formatCurrency(order.shippingFee || 0)}`);
     addLine("--------------------------------------");
