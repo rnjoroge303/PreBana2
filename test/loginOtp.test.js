@@ -166,6 +166,76 @@ test("Gmail API delivery exchanges the refresh token and sends a base64url messa
     }
 });
 
+test("Gmail API failures report the stage and provider code without logging secrets", async () => {
+    const configKeys = [
+        "GMAIL_OAUTH_CLIENT_ID",
+        "GMAIL_OAUTH_CLIENT_SECRET",
+        "GMAIL_OAUTH_REFRESH_TOKEN",
+        "GMAIL_FROM_EMAIL"
+    ];
+    const previousConfig = new Map(configKeys.map((key) => [key, process.env[key]]));
+    const originalPost = axios.post;
+    Object.assign(process.env, {
+        GMAIL_OAUTH_CLIENT_ID: "oauth-client",
+        GMAIL_OAUTH_CLIENT_SECRET: "oauth-secret",
+        GMAIL_OAUTH_REFRESH_TOKEN: "refresh-token",
+        GMAIL_FROM_EMAIL: "sender@example.com"
+    });
+
+    try{
+        const { sendLoginOtp } = require("../src/services/gmailApi");
+        axios.post = async () => {
+            const error = new Error("Request failed with status code 401");
+            error.response = {
+                status: 401,
+                data: {
+                    error: "invalid_client",
+                    error_description: "The OAuth client was not found."
+                }
+            };
+            throw error;
+        };
+        await assert.rejects(sendLoginOtp({ email: "staff@example.com", code: "012345" }), (error) => {
+            assert.equal(error.stage, "OAuth token refresh");
+            assert.equal(error.statusCode, 401);
+            assert.equal(error.providerCode, "invalid_client");
+            assert.equal(error.providerMessage, "The OAuth client was not found.");
+            assert.doesNotMatch(error.message, /oauth-secret|refresh-token/);
+            return true;
+        });
+
+        axios.post = async (url) => {
+            if (url === "https://oauth2.googleapis.com/token"){
+                return { data: { access_token: "access-token" } };
+            }
+            const error = new Error("Request failed with status code 401");
+            error.response = {
+                status: 401,
+                data: {
+                    error: {
+                        status: "UNAUTHENTICATED",
+                        message: "Invalid Credentials"
+                    }
+                }
+            };
+            throw error;
+        };
+        await assert.rejects(sendLoginOtp({ email: "staff@example.com", code: "012345" }), (error) => {
+            assert.equal(error.stage, "Gmail send");
+            assert.equal(error.statusCode, 401);
+            assert.equal(error.providerCode, "UNAUTHENTICATED");
+            assert.equal(error.providerMessage, "Invalid Credentials");
+            return true;
+        });
+    } finally{
+        axios.post = originalPost;
+        for (const [key, value] of previousConfig){
+            if (value === undefined) delete process.env[key];
+            else process.env[key] = value;
+        }
+    }
+});
+
 test("admin and staff password login cannot issue an authenticated cookie before OTP verification", async () => {
     const modulePaths = [
         "../src/controllers/authController",

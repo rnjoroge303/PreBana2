@@ -245,7 +245,10 @@ async function startAdminLoginOtp(req, res, user){
             throw error;
         }
         console.error("[Auth] Gmail API login OTP delivery failed.", {
-            error: error.cause instanceof Error ? error.cause.message : "Unknown delivery error"
+            stage: error.cause?.stage || "configuration",
+            status: error.cause?.statusCode || null,
+            providerCode: error.cause?.providerCode || null,
+            providerMessage: error.cause?.providerMessage || error.cause?.message || "Unknown delivery error"
         });
         clearLoginOtpCookie(res);
         return renderLogin("admin", res, "We could not send your verification code. Please try again later.", 503);

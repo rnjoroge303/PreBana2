@@ -19,17 +19,37 @@ function getConfig(){
     return config;
 }
 
+function getGoogleApiError(stage, error){
+    const response = error.response?.data;
+    const details = response?.error;
+    const apiError = new Error(`Google ${stage} request failed.`);
+    apiError.stage = stage;
+    apiError.statusCode = error.response?.status || null;
+    apiError.providerCode = typeof details === "string"
+        ? details
+        : details?.status || null;
+    apiError.providerMessage = response?.error_description
+        || details?.message
+        || null;
+    return apiError;
+}
+
 async function sendLoginOtp({ email, code }){
     const config = getConfig();
-    const tokenResponse = await axios.post(tokenUrl, new URLSearchParams({
-        client_id: config.clientId,
-        client_secret: config.clientSecret,
-        refresh_token: config.refreshToken,
-        grant_type: "refresh_token"
-    }).toString(), {
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        timeout: 10000
-    });
+    let tokenResponse;
+    try{
+        tokenResponse = await axios.post(tokenUrl, new URLSearchParams({
+            client_id: config.clientId,
+            client_secret: config.clientSecret,
+            refresh_token: config.refreshToken,
+            grant_type: "refresh_token"
+        }).toString(), {
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            timeout: 10000
+        });
+    } catch(error){
+        throw getGoogleApiError("OAuth token refresh", error);
+    }
     const accessToken = tokenResponse.data?.access_token;
     if (!accessToken){
         throw new Error("Google OAuth did not return an access token.");
@@ -44,15 +64,19 @@ async function sendLoginOtp({ email, code }){
         "Content-Transfer-Encoding: 8bit",
         "",
         `Your PreBana admin/staff sign-in code is ${code}.`,
-        "It expires in 10 minutes. If you did not request this code, you can ignore this email."
+        "It expires in 5 minutes. If you did not request this code, you can ignore this email."
     ].join("\r\n");
 
-    await axios.post(gmailApiUrl, {
-        raw: Buffer.from(message, "utf8").toString("base64url")
-    }, {
-        headers: { Authorization: `Bearer ${accessToken}` },
-        timeout: 10000
-    });
+    try{
+        await axios.post(gmailApiUrl, {
+            raw: Buffer.from(message, "utf8").toString("base64url")
+        }, {
+            headers: { Authorization: `Bearer ${accessToken}` },
+            timeout: 10000
+        });
+    } catch(error){
+        throw getGoogleApiError("Gmail send", error);
+    }
 }
 
 module.exports = { sendLoginOtp };
