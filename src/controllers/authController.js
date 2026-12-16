@@ -8,8 +8,11 @@ const {
 } = require("../services/staffPermissions");
 const { getDb } = require("../db/db");
 const { recordStaffSignIn, recordStaffSignOut } = require("../middleware/activityLogger");
+const { beginLoginOtp, verifyLoginOtp } = require("../services/loginOtp");
 
 const bcryptRounds = 12;
+const loginOtpCookieName = "prebana_admin_login_otp";
+const loginOtpCookieLifetimeMs = 10 * 60 * 1000;
 let usersCollectionPromise;
 
 function normalizeRole(value){
@@ -162,8 +165,14 @@ function getPostAuthPath(role, requestedPath){
         : landingForRole(role);
 }
 
-function renderLogin(role, res, error = null, status = 200, next = null){
-    return res.status(status).render(`${role}/login`, { error, next });
+function renderLogin(role, res, error = null, status = 200, next = null, options = {}){
+    return res.status(status).render(`${role}/login`, {
+        error,
+        next,
+        otpPending: false,
+        maskedEmail: null,
+        ...options
+    });
 }
 
 function renderSignup(role, res, error = null, status = 200, next = null){
@@ -181,9 +190,126 @@ async function login(req, res, role){
         return renderLogin(role, res, "Email or password is incorrect.", 401);
     }
 
+    if (role === "admin"){
+        return startAdminLoginOtp(req, res, user);
+    }
+
     issueAuthCookie(res, user);
     await recordStaffSignIn(user);
     return res.redirect(getPostAuthPath(user.role, req.body.next));
+}
+
+function readLoginOtpCookie(req){
+    const cookies = String(req.headers?.cookie || "").split(";");
+    const cookie = cookies.map((entry) => entry.trim())
+        .find((entry) => entry.startsWith(`${loginOtpCookieName}=`));
+    if (!cookie) return null;
+    try{
+        return decodeURIComponent(cookie.slice(loginOtpCookieName.length + 1));
+    } catch{
+        return null;
+    }
+}
+
+function setLoginOtpCookie(res, token){
+    res.cookie(loginOtpCookieName, token, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "strict",
+        path: "/pre/admin/login",
+        maxAge: loginOtpCookieLifetimeMs
+    });
+}
+
+function clearLoginOtpCookie(res){
+    res.clearCookie(loginOtpCookieName, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "strict",
+        path: "/pre/admin/login"
+    });
+}
+
+function maskEmail(email){
+    const [localPart, domain] = String(email).split("@");
+    return `${localPart.slice(0, 1)}***@${domain}`;
+}
+
+async function startAdminLoginOtp(req, res, user){
+    const currentToken = readLoginOtpCookie(req);
+    let challenge;
+    try{
+        challenge = await beginLoginOtp(user, currentToken);
+    } catch(error){
+        if (error.code !== "LOGIN_OTP_DELIVERY_FAILED"){
+            throw error;
+        }
+        console.error("[Auth] Gmail API login OTP delivery failed.", {
+            error: error.cause instanceof Error ? error.cause.message : "Unknown delivery error"
+        });
+        clearLoginOtpCookie(res);
+        return renderLogin("admin", res, "We could not send your verification code. Please try again later.", 503);
+    }
+    if (challenge.status === "cooldown"){
+        return renderLogin("admin", res, "Please wait a minute before requesting another verification code.", 429);
+    }
+    if (challenge.status === "sent"){
+        setLoginOtpCookie(res, challenge.token);
+    }
+    return renderLogin(
+        "admin",
+        res,
+        challenge.status === "pending_cooldown"
+            ? "A code was sent recently. Check your email, or wait a minute before requesting another."
+            : null,
+        challenge.status === "pending_cooldown" ? 429 : 200,
+        null,
+        { otpPending: true, maskedEmail: maskEmail(user.email) }
+    );
+}
+
+async function verifyAdminLoginOtp(req, res, next){
+    try{
+        const token = readLoginOtpCookie(req);
+        const result = await verifyLoginOtp(token, req.body?.code);
+        if (result.status !== "verified"){
+            const terminal = ["missing", "expired", "locked"].includes(result.status);
+            if (terminal){
+                clearLoginOtpCookie(res);
+            }
+            const error = result.status === "expired"
+                ? "Your verification code expired. Sign in again to request a new one."
+                : result.status === "locked"
+                    ? "Too many incorrect codes. Sign in again to request a new one."
+                    : result.status === "missing"
+                        ? "Your verification session is no longer valid. Sign in again."
+                        : "That verification code is incorrect.";
+            return renderLogin(
+                "admin",
+                res,
+                error,
+                result.status === "invalid" ? 401 : 400,
+                null,
+                {
+                    otpPending: !terminal,
+                    maskedEmail: result.email ? maskEmail(result.email) : null
+                }
+            );
+        }
+
+        const user = (await readUsers()).find((entry) =>
+            entry.id === result.userId && entry.role === result.role
+        );
+        clearLoginOtpCookie(res);
+        if (!user){
+            return renderLogin("admin", res, "Your account is no longer available. Contact an administrator.", 401);
+        }
+        issueAuthCookie(res, user);
+        await recordStaffSignIn(user);
+        return res.redirect(getPostAuthPath(user.role, null));
+    } catch(error){
+        return next(error);
+    }
 }
 
 async function createUserAccount(email, password, role, permissions = []){
@@ -420,6 +546,9 @@ async function signup(req, res, role){
     if (result.duplicate){
         return renderPage("An account with that email already exists.", 409);
     }
+    if (role === "admin"){
+        return startAdminLoginOtp(req, res, result.user);
+    }
     issueAuthCookie(res, result.user);
     return res.redirect(next);
 }
@@ -474,6 +603,7 @@ module.exports = {
     deleteStaffAccount,
     getOwnerAdminProfile,
     loginAdmin,
+    verifyAdminLoginOtp,
     loginClient,
     logout,
     showAdminLogin,

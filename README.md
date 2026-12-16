@@ -97,11 +97,13 @@ C2B and website/STK payments are presented together in the POS as one received-p
 5. In POS, select **Already paid by M-Pesa** and choose **Payer phone number** to match a normal phone-backed payment, then test **M-Pesa receipt code** with the mock receipt. Use a cart with the exact payment amount; verify a different amount returns 409 and a second redemption is blocked.
 6. Do not deploy the path-token registration change as if Production were already updated. The existing Production query-token URLs must remain available until Safaricom resets the registration and the new path URLs are registered. Legacy query-token callback routes remain enabled during that transition.
 
-The settings page is available to the bootstrap administrator and the separate owner administrator. The bootstrap login configured with `ADMIN_EMAIL` and `ADMIN_PASSWORD` remains unchanged as a fallback.
+The settings page is available to the bootstrap administrator and the separate owner administrator. The bootstrap account configured with `ADMIN_EMAIL` and `ADMIN_PASSWORD` remains available as a fallback and also requires the email verification code.
 
 ## Staff accounts
 
 An administrator creates staff accounts from the **Staff** section and chooses which parts of the workspace each person can use. Give each person their own account; do not share administrator credentials. If a staff member needs access to a section they cannot see, ask an administrator to review their permissions.
+
+Administrators and staff must enter a one-time email code after their password at every sign-in. Codes expire after 10 minutes, allow five attempts, and can be requested again after a one-minute cooldown. Customer sign-in is unchanged.
 
 The **Staff** section also lists administrator accounts. To create or update the separate owner administrator login, sign in as the bootstrap administrator or current owner administrator, click the profile at the bottom-left of the workspace, and enter the current password to confirm the change. The bootstrap login remains available if the owner login is changed or forgotten.
 
@@ -147,8 +149,10 @@ Before the owner saves M-Pesa settings, configure `MPESA_CONFIG_ENCRYPTION_KEY` 
 
 Keep deployment secrets in the hosting provider's private environment settings. For local development, use a local `.env` file and never commit it. Merchant M-Pesa settings are entered by the owner in the admin page and encrypted in MongoDB. Keep `MPESA_CALLBACK_URL`, `MPESA_C2B_CALLBACK_TOKEN`, and `MPESA_CONFIG_ENCRYPTION_KEY` in deployment configuration; these are callback/deployment secrets, not merchant account credentials. The example variable names are in [.env.example](./.env.example). After changing the app or its settings, test the sandbox and verify payment callbacks, receipts, reports, and image uploads before relying on the live shop.
 
+Admin and staff sign-in requires Gmail API OAuth credentials: enable the Gmail API in a Google Cloud project, configure OAuth consent, and create a refresh token authorized for the `gmail.send` scope from the mailbox used to send codes. Set `GMAIL_OAUTH_CLIENT_ID`, `GMAIL_OAUTH_CLIENT_SECRET`, `GMAIL_OAUTH_REFRESH_TOKEN`, and `GMAIL_FROM_EMAIL` in the host's private environment settings. The sender address must be the authorized Google account or one of its configured Gmail send-as aliases. Confirm every admin and staff account can receive mail at its saved email address before relying on OTP login. Do not commit or share the refresh token. External OAuth apps left in Testing can have refresh tokens expire after seven days; configure the consent screen appropriately for production.
+
 ### Vercel and Render
 
-The app runs on Vercel or Render. Set `MONGODB_URI`, `MONGODB_DB_NAME`, `MPESA_CONFIG_ENCRYPTION_KEY`, `MPESA_CALLBACK_URL`, and `CRON_SECRET` on the selected host.
+The app runs on Vercel or Render. Set `MONGODB_URI`, `MONGODB_DB_NAME`, `MPESA_CONFIG_ENCRYPTION_KEY`, `MPESA_CALLBACK_URL`, `CRON_SECRET`, and the four Gmail API OAuth variables on the selected host.
 
 For Vercel, the Hobby-safe C2B Pull reconciliation cron is in `vercel.json` and runs once daily. For Render, `render.yaml` includes the web service and the same daily cron service. The Render cron command is `npm run cron:c2b-pull`.

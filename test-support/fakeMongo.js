@@ -17,6 +17,7 @@ function matches(document, filter){
             && !Array.isArray(expected)
             && Object.keys(expected).some((operator) => operator.startsWith("$"))){
             return Object.entries(expected).every(([operator, value]) => {
+                if (operator === "$gt") return actual > value;
                 if (operator === "$gte") return actual >= value;
                 if (operator === "$lt") return actual < value;
                 return false;
