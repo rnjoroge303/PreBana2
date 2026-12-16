@@ -102,6 +102,20 @@ function getManualC2bLookup(body){
     }
 }
 
+function getAdditionalC2bReceipts(value){
+    if (value === undefined) return [];
+    if (!Array.isArray(value) || value.length > 2){
+        throw new Error("You can add up to two additional M-Pesa receipt codes.");
+    }
+    return value.map((entry) => {
+        const receipt = paymentStore.normalizeReceipt(entry);
+        if (!/^[A-Z0-9]{6,20}$/.test(receipt)){
+            throw new Error("Enter a valid M-Pesa receipt code for each additional payment.");
+        }
+        return receipt;
+    });
+}
+
 async function createSale(req, res, next){
     try{
         const method = String(req.body?.paymentMethod || "").trim().toLowerCase();
@@ -123,6 +137,7 @@ async function createSale(req, res, next){
 
         let phoneNumber = "";
         let c2bReceipt = "";
+        let additionalC2bReceipts = [];
         if (method === "mpesa"){
             const submittedPhone = String(req.body?.paymentPhone || customerPhone).trim();
             try{
@@ -135,6 +150,11 @@ async function createSale(req, res, next){
                 const lookup = getManualC2bLookup(req.body);
                 c2bReceipt = lookup.receipt;
                 phoneNumber = lookup.phone;
+                additionalC2bReceipts = getAdditionalC2bReceipts(req.body?.additionalC2bReceipts);
+                if (new Set([c2bReceipt, ...additionalC2bReceipts].filter(Boolean)).size
+                    !== [c2bReceipt, ...additionalC2bReceipts].filter(Boolean).length){
+                    return res.status(400).json({ error: "Each M-Pesa transaction can only be added once." });
+                }
             } catch(error){
                 return res.status(400).json({ error: error.message });
             }
@@ -147,12 +167,11 @@ async function createSale(req, res, next){
         const order = createSaleOrder(req, stockCheck.itemsForOrder, method, phoneNumber);
 
         if (method === "cash" || method === "mpesa_manual"){
-            let payment = null;
+            let payments = [];
             if (method === "mpesa_manual"){
-                payment = await c2bPaymentStore.findUnredeemedC2bPayment({
+                const payment = await c2bPaymentStore.findUnredeemedC2bPayment({
                     receipt: c2bReceipt || undefined,
-                    phone: phoneNumber || undefined,
-                    maxAmount: order.total
+                    phone: phoneNumber || undefined
                 });
                 if (!payment){
                     const candidate = c2bReceipt
@@ -161,76 +180,103 @@ async function createSale(req, res, next){
                     if (candidate?.redeemedAt){
                         return res.status(409).json({ error: "This M-Pesa payment has already been redeemed." });
                     }
-                    if (candidate
-                        && Math.round(Number(candidate.amount) * 100) !== Math.round(Number(order.total) * 100)){
-                        if (Number(candidate.amount) > Number(order.total)){
-                            return res.status(409).json({
-                                error: `The recorded payment amount (${Number(candidate.amount).toLocaleString("en-KE")}) is more than this sale total (${Number(order.total).toLocaleString("en-KE")}).`
-                            });
-                        }
-                    }
                     return res.status(404).json({
                         error: c2bReceipt
                             ? "No Paybill/Till payment was found for that M-Pesa receipt code."
-                            : "No unused Paybill/Till payment matches this phone. Try entering the M-Pesa receipt code instead."
+                            : "No unused Paybill/Till payment was found for this phone. Try entering the M-Pesa receipt code instead."
                     });
                 }
                 if (payment.redeemedAt){
                     return res.status(409).json({ error: "This M-Pesa payment has already been redeemed." });
                 }
-                const c2bAmount = Math.round(Number(payment.amount) * 100) / 100;
-                const saleTotal = Math.round(Number(order.total) * 100) / 100;
-                if (!Number.isFinite(c2bAmount) || c2bAmount <= 0){
-                    return res.status(409).json({ error: "The recorded M-Pesa payment amount is invalid." });
-                }
-                if (c2bAmount > saleTotal){
-                    return res.status(409).json({
-                        error: `The recorded payment amount (${c2bAmount.toLocaleString("en-KE")}) is more than this sale total (${saleTotal.toLocaleString("en-KE")}).`
-                    });
-                }
-                const balanceAmount = Math.round((saleTotal - c2bAmount) * 100) / 100;
-                if (balanceAmount > 0){
-                    const balanceMethod = String(req.body?.balanceMethod || "").trim().toLowerCase();
-                    if (!["cash", "mpesa"].includes(balanceMethod)){
-                        return res.status(409).json({
-                            error: `M-Pesa covers ${c2bAmount.toLocaleString("en-KE")}. Choose Cash or M-Pesa for the remaining ${balanceAmount.toLocaleString("en-KE")}.`,
-                            requiresBalancePayment: true,
-                            c2bAmount,
-                            balanceAmount,
-                            paymentReference: payment.receipt
+                payments.push(payment);
+                const selectedReceipts = new Set([String(payment.receipt).toUpperCase()]);
+                for (const receipt of additionalC2bReceipts){
+                    const additionalPayment = await c2bPaymentStore.findUnredeemedC2bPayment({ receipt });
+                    if (!additionalPayment){
+                        const candidate = await c2bPaymentStore.findC2bPaymentByReceipt(receipt);
+                        return res.status(candidate?.redeemedAt ? 409 : 404).json({
+                            error: candidate?.redeemedAt
+                                ? `M-Pesa payment ${receipt} has already been redeemed.`
+                                : `No unused Paybill/Till payment was found for receipt ${receipt}.`
                         });
                     }
-                    order.paymentBreakdown = {
-                        c2bAmount,
-                        cashAmount: balanceMethod === "cash" ? balanceAmount : 0,
-                        mpesaAmount: balanceMethod === "mpesa" ? balanceAmount : 0,
-                        balanceMethod
-                    };
-                    if (balanceMethod === "cash"){
-                        order.paymentStatus = "paid";
-                        order.paymentConfirmedAt = new Date().toISOString();
-                        order.paymentMethod = "M-Pesa C2B + Cash";
-                    } else {
-                        phoneNumber = String(req.body?.paymentPhone || req.body?.customerPhone || "").trim();
-                        try{
-                            phoneNumber = formatPhoneNumber(phoneNumber);
-                        } catch(error){
-                            return res.status(400).json({ error: "Enter a valid customer or payer phone number for the remaining M-Pesa amount." });
-                        }
-                        order.paymentStatus = "pending";
-                        order.paymentMethod = "M-Pesa C2B + M-Pesa STK Push";
-                        order.paymentPhone = phoneNumber;
+                    const normalizedAdditionalReceipt = String(additionalPayment.receipt).toUpperCase();
+                    if (selectedReceipts.has(normalizedAdditionalReceipt)){
+                        return res.status(400).json({ error: `M-Pesa transaction ${normalizedAdditionalReceipt} was entered more than once.` });
                     }
-                } else {
-                    order.paymentStatus = "paid";
-                    order.paymentConfirmedAt = new Date().toISOString();
+                    selectedReceipts.add(normalizedAdditionalReceipt);
+                    payments.push(additionalPayment);
+                }
+                const c2bTotalCents = payments.reduce((sum, entry) =>
+                    sum + Math.round(Number(entry.amount) * 100), 0);
+                if (payments.some((entry) => !Number.isFinite(Number(entry.amount)) || Number(entry.amount) <= 0)){
+                    return res.status(409).json({ error: "A recorded M-Pesa payment amount is invalid." });
+                }
+                const saleTotalCents = Math.round(Number(order.total) * 100);
+                const balanceCents = Math.max(0, saleTotalCents - c2bTotalCents);
+                const cashRaw = req.body?.balanceCashAmount;
+                const mpesaRaw = req.body?.balanceMpesaAmount;
+                let cashCents = 0;
+                let mpesaCents = 0;
+                if (balanceCents > 0 && (cashRaw !== undefined || mpesaRaw !== undefined)){
+                    cashCents = Math.round(Number(cashRaw || 0) * 100);
+                    mpesaCents = Math.round(Number(mpesaRaw || 0) * 100);
+                    if (!Number.isFinite(cashCents) || !Number.isFinite(mpesaCents)
+                        || cashCents < 0 || mpesaCents < 0
+                        || cashCents + mpesaCents !== balanceCents){
+                        return res.status(400).json({
+                            error: `Cash and M-Pesa amounts must add up to the remaining balance of ${((balanceCents) / 100).toLocaleString("en-KE")}.`
+                        });
+                    }
+                } else if (balanceCents > 0){
+                    return res.status(409).json({
+                        error: `M-Pesa transactions cover ${(c2bTotalCents / 100).toLocaleString("en-KE")}. Enter how much of the remaining ${(balanceCents / 100).toLocaleString("en-KE")} to take in cash and by M-Pesa.`,
+                        requiresBalancePayment: true,
+                        c2bAmount: c2bTotalCents / 100,
+                        balanceAmount: balanceCents / 100,
+                        paymentReferences: payments.map((entry) => entry.receipt)
+                    });
+                }
+                const c2bAmount = c2bTotalCents / 100;
+                const cashAmount = cashCents / 100;
+                const mpesaAmount = mpesaCents / 100;
+                const changeAmount = Math.max(0, c2bTotalCents - saleTotalCents) / 100;
+                order.paymentBreakdown = {
+                    c2bAmount,
+                    c2bAppliedAmount: Math.min(c2bTotalCents, saleTotalCents) / 100,
+                    c2bPayments: payments.map((entry) => ({
+                        receipt: entry.receipt,
+                        amount: Number(entry.amount),
+                        phone: entry.phone || null
+                    })),
+                    cashAmount,
+                    mpesaAmount,
+                    changeAmount
+                };
+                const hasCashBalance = cashAmount > 0;
+                const hasMpesaBalance = mpesaAmount > 0;
+                order.paymentStatus = hasMpesaBalance ? "pending" : "paid";
+                order.paymentConfirmedAt = hasMpesaBalance ? null : new Date().toISOString();
+                order.paymentMethod = `M-Pesa C2B${hasCashBalance ? " + Cash" : ""}${hasMpesaBalance ? " + M-Pesa STK Push" : ""}`;
+                if (order.paymentMethod === "M-Pesa C2B"){
+                    order.paymentMethod = "M-Pesa C2B payment";
+                }
+                if (hasMpesaBalance){
+                    phoneNumber = String(req.body?.paymentPhone || req.body?.customerPhone || "").trim();
+                    try{
+                        phoneNumber = formatPhoneNumber(phoneNumber);
+                    } catch(error){
+                        return res.status(400).json({ error: "Enter a valid customer or payer phone number for the remaining M-Pesa amount." });
+                    }
+                    order.paymentPhone = phoneNumber;
                 }
                 order.inventoryDeducted = true;
-                order.paymentReference = payment.receipt;
-                if (order.paymentBreakdown?.mpesaAmount > 0){
+                order.paymentReference = payments.map((entry) => entry.receipt).join(", ");
+                if (hasMpesaBalance){
                     order.mpesa = {
-                        c2bReceipt: payment.receipt,
-                        c2bAmount: order.paymentBreakdown.c2bAmount,
+                        c2bReceipts: payments.map((entry) => entry.receipt),
+                        c2bAmount,
                         receipt: null,
                         phone: phoneNumber,
                         amount: null,
@@ -238,18 +284,15 @@ async function createSale(req, res, next){
                     };
                 } else {
                     order.mpesa = {
-                        receipt: payment.receipt,
-                        phone: payment.phone,
-                        amount: payment.amount,
-                        source: payment.source,
-                        completedAt: payment.paidAt,
-                        c2bAmount: c2bAmount,
-                        cashAmount: order.paymentBreakdown?.cashAmount || 0
+                        receipt: payments[0].receipt,
+                        c2bReceipts: payments.map((entry) => entry.receipt),
+                        phone: payments[0].phone,
+                        amount: c2bAmount,
+                        source: "c2b",
+                        completedAt: payments[0].paidAt
                     };
                 }
-                order.paymentPhone = order.paymentBreakdown?.mpesaAmount > 0
-                    ? phoneNumber
-                    : (payment.phone || phoneNumber || "");
+                if (!hasMpesaBalance) order.paymentPhone = payments[0].phone || phoneNumber || "";
             }
             const reserved = await productController.reserveStockForOrder(order.id, items);
             if (reserved.error){
@@ -257,28 +300,26 @@ async function createSale(req, res, next){
             }
             order.items = reserved.itemsForOrder;
             order.total = order.items.reduce((sum, item) => sum + item.lineTotal, 0);
-            let paymentRedeemed = false;
+            const redeemedPayments = [];
             try{
                 if (method === "mpesa_manual"){
-                    const redeemedPayment = c2bReceipt
-                        ? await c2bPaymentStore.redeemPaymentByReceipt(
+                    for (const payment of payments){
+                        const redeemedPayment = await c2bPaymentStore.redeemPaymentByReceipt(
                             payment.receipt,
-                            payment.amount,
-                            order.id
-                        )
-                        : await c2bPaymentStore.redeemPayment(
-                            payment.receipt,
-                            payment.phone || phoneNumber,
                             payment.amount,
                             order.id
                         );
-                    if (!redeemedPayment){
-                        await productController.restoreStockForOrder(order.id, items);
-                        return res.status(409).json({
-                            error: "This M-Pesa payment is no longer available or has already been redeemed."
-                        });
+                        if (!redeemedPayment){
+                            for (const redeemed of redeemedPayments){
+                                await c2bPaymentStore.releasePayment(redeemed.receipt, order.id);
+                            }
+                            await productController.restoreStockForOrder(order.id, items);
+                            return res.status(409).json({
+                                error: `M-Pesa payment ${payment.receipt} is no longer available or has already been redeemed.`
+                            });
+                        }
+                        redeemedPayments.push(payment);
                     }
-                    paymentRedeemed = true;
                 }
                 await orderStore.createOrder(order);
                 await recordStaffSale(req, order, order.paymentMethod || "M-Pesa");
@@ -325,17 +366,26 @@ async function createSale(req, res, next){
                         total: order.total,
                         c2bAmount: order.paymentBreakdown.c2bAmount,
                         balanceAmount: order.paymentBreakdown.mpesaAmount,
+                        cashAmount: order.paymentBreakdown.cashAmount,
+                        changeAmount: order.paymentBreakdown.changeAmount,
+                        paymentReferences: order.paymentBreakdown.c2bPayments.map((entry) => entry.receipt),
                         paymentStatus: "pending",
                         paymentReference: order.paymentReference,
                         customerMessage: response.CustomerMessage || "Complete the M-Pesa prompt for the remaining amount."
                     });
                 }
             } catch(error){
-                if (paymentRedeemed){
-                    try{
-                        await c2bPaymentStore.releasePayment(payment.receipt, order.id);
-                    } catch(releaseError){
-                        throw new AggregateError([error, releaseError], "The sale could not be saved and the M-Pesa payment could not be released.");
+                if (redeemedPayments.length){
+                    const releaseErrors = [];
+                    for (const redeemed of redeemedPayments){
+                        try{
+                            await c2bPaymentStore.releasePayment(redeemed.receipt, order.id);
+                        } catch(releaseError){
+                            releaseErrors.push(releaseError);
+                        }
+                    }
+                    if (releaseErrors.length){
+                        throw new AggregateError([error, ...releaseErrors], "The sale could not be saved and one or more M-Pesa payments could not be released.");
                     }
                 }
                 try{
@@ -351,7 +401,10 @@ async function createSale(req, res, next){
                 total: order.total,
                 paymentStatus: order.paymentStatus,
                 c2bAmount: order.paymentBreakdown?.c2bAmount || (order.paymentStatus === "paid" ? order.total : null),
-                balanceAmount: order.paymentBreakdown?.cashAmount || order.paymentBreakdown?.mpesaAmount || 0,
+                cashAmount: order.paymentBreakdown?.cashAmount || 0,
+                balanceAmount: order.paymentBreakdown?.mpesaAmount || order.paymentBreakdown?.cashAmount || 0,
+                changeAmount: order.paymentBreakdown?.changeAmount || 0,
+                paymentReferences: order.paymentBreakdown?.c2bPayments?.map((entry) => entry.receipt) || [],
                 paymentMethod: order.paymentMethod,
                 receiptUrl: `${req.workspaceBase || "/pre/admin"}/pos/sales/${encodeURIComponent(order.id)}/receipt`,
                 paymentReference: order.paymentReference || null
@@ -648,6 +701,12 @@ function resolveSalesReportRange(query){
 
 function paymentType(order){
     const method = String(order.paymentMethod || "").toLowerCase();
+    const breakdown = order.paymentBreakdown;
+    if (breakdown
+        && Number(breakdown.cashAmount || 0) > 0
+        && (Number(breakdown.mpesaAmount || 0) > 0 || Number(breakdown.c2bAppliedAmount || breakdown.c2bAmount || 0) > 0)){
+        return "Cash + M-Pesa";
+    }
     if (method.includes("cash")){
         return "cash";
     }
@@ -655,6 +714,29 @@ function paymentType(order){
         return "mpesa";
     }
     return "other";
+}
+
+function getPaymentAmounts(order){
+    const breakdown = order.paymentBreakdown;
+    if (breakdown){
+        const c2bAmount = Number(breakdown.c2bAppliedAmount
+            ?? Math.min(Number(breakdown.c2bAmount || 0), Number(order.total || 0)));
+        const cashAmount = Number(breakdown.cashAmount || 0);
+        const mpesaAmount = Number(breakdown.mpesaAmount || 0);
+        if (c2bAmount > 0 || cashAmount > 0 || mpesaAmount > 0){
+            return {
+                cash: cashAmount,
+                mpesa: c2bAmount + mpesaAmount,
+                other: 0
+            };
+        }
+    }
+    const payment = paymentType(order);
+    return {
+        cash: payment === "cash" ? Number(order.total || 0) : 0,
+        mpesa: payment === "mpesa" ? Number(order.total || 0) : 0,
+        other: payment === "other" ? Number(order.total || 0) : 0
+    };
 }
 
 async function getDailySalesReport(req, res, next){
@@ -673,11 +755,13 @@ async function getDailySalesReport(req, res, next){
                 const paidAt = order.paymentConfirmedAt || order.createdAt;
                 const channel = order.salesChannel === "physical" ? "physical" : "online";
                 const payment = paymentType(order);
+                const paymentAmounts = getPaymentAmounts(order);
                 return {
                     id: order.id,
                     paidAt,
                     channel,
                     payment,
+                    paymentAmounts,
                     amount: Number(order.total || 0),
                     itemCount: (Array.isArray(order.items) ? order.items : [])
                         .reduce((sum, item) => sum + Number(item.quantity || 0), 0),
@@ -711,9 +795,13 @@ async function getDailySalesReport(req, res, next){
             channelSummary.transactionCount += 1;
             channelSummary.revenue += sale.amount;
             if (sale.channel === "physical"){
-                const paymentSummary = channelSummary[sale.payment] || channelSummary.other;
-                paymentSummary.transactionCount += 1;
-                paymentSummary.revenue += sale.amount;
+                for (const paymentTypeName of ["cash", "mpesa", "other"]){
+                    const amount = sale.paymentAmounts[paymentTypeName];
+                    if (amount <= 0) continue;
+                    const paymentSummary = channelSummary[paymentTypeName];
+                    paymentSummary.transactionCount += 1;
+                    paymentSummary.revenue += amount;
+                }
                 const seller = sellers.get(sale.soldBy) || {
                     seller: sale.soldBy,
                     transactionCount: 0,
@@ -763,6 +851,7 @@ async function downloadDailySalesReportPdf(req, res, next){
                 paidAt: order.paymentConfirmedAt || order.createdAt,
                 channel: order.salesChannel === "physical" ? "physical" : "online",
                 payment: paymentType(order),
+                paymentAmounts: getPaymentAmounts(order),
                 amount: Number(order.total || 0),
                 soldBy: order.salesChannel === "physical"
                     ? String(order.soldBy?.email || order.soldBy?.userId || "Unknown")
@@ -779,8 +868,12 @@ async function downloadDailySalesReportPdf(req, res, next){
             totals[sale.channel].count += 1;
             totals[sale.channel].revenue += sale.amount;
             if (sale.channel === "physical"){
-                totals.physical[sale.payment].count += 1;
-                totals.physical[sale.payment].revenue += sale.amount;
+                for (const paymentTypeName of ["cash", "mpesa", "other"]){
+                    const amount = sale.paymentAmounts[paymentTypeName];
+                    if (amount <= 0) continue;
+                    totals.physical[paymentTypeName].count += 1;
+                    totals.physical[paymentTypeName].revenue += amount;
+                }
             }
             return totals;
         }, {

@@ -159,6 +159,10 @@ test("POS manual payment lookup accepts payer phone or receipt code", async () =
     assert.match(html, /name="c2bLookupType" id="posC2bLookupType"/);
     assert.match(html, /name="paymentPhone" id="posPaymentPhone"/);
     assert.match(html, /name="c2bReceipt" id="posC2bReceipt"/);
+    assert.match(html, /name="additionalC2bReceipt2"/);
+    assert.match(html, /name="additionalC2bReceipt3"/);
+    assert.match(html, /name="balanceCashAmount"/);
+    assert.match(html, /name="balanceMpesaAmount"/);
 });
 
 test("admin staff activity panel displays a safe one-year audit trail", async () => {

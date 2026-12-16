@@ -52,12 +52,22 @@ function buildThermalReceiptHtml(order, options = {}) {
     const c2bAmount = Number(order.paymentBreakdown?.c2bAmount ?? (order.mpesa?.c2bAmount || 0));
     const cashAmount = Number(order.paymentBreakdown?.cashAmount ?? 0);
     const mpesaAmount = Number(order.paymentBreakdown?.mpesaAmount ?? 0);
+    const changeAmount = Number(order.paymentBreakdown?.changeAmount ?? 0);
+    const c2bPayments = Array.isArray(order.paymentBreakdown?.c2bPayments)
+        ? order.paymentBreakdown.c2bPayments
+        : [];
+    const c2bPaymentRows = c2bPayments.length
+        ? c2bPayments.map((payment) => `<div class="line"><span>M-Pesa ${escapeHtml(payment.receipt || "transaction")}</span><strong>${formatCurrency(payment.amount)}</strong></div>`).join("")
+        : c2bAmount > 0
+            ? `<div class="line"><span>M-Pesa / Redeem</span><strong>${formatCurrency(c2bAmount)}</strong></div>`
+            : "";
     const paymentBreakdown = (c2bAmount > 0 || cashAmount > 0 || mpesaAmount > 0)
         ? `
     <p class="section">Payment breakdown</p>
-    ${c2bAmount > 0 ? `<div class="line"><span>M-Pesa / Redeem</span><strong>${formatCurrency(c2bAmount)}</strong></div>` : ""}
+    ${c2bPaymentRows}
     ${cashAmount > 0 ? `<div class="line"><span>Cash</span><strong>${formatCurrency(cashAmount)}</strong></div>` : ""}
     ${mpesaAmount > 0 ? `<div class="line"><span>M-Pesa balance</span><strong>${formatCurrency(mpesaAmount)}</strong></div>` : ""}
+    ${changeAmount > 0 ? `<div class="line"><span>Change returned</span><strong>${formatCurrency(changeAmount)}</strong></div>` : ""}
 `
         : "";
 
@@ -190,12 +200,23 @@ function buildThermalReceiptPdf(order, options = {}) {
     const c2bAmount = Number(order.paymentBreakdown?.c2bAmount ?? (order.mpesa?.c2bAmount || 0));
     const cashAmount = Number(order.paymentBreakdown?.cashAmount ?? 0);
     const mpesaAmount = Number(order.paymentBreakdown?.mpesaAmount ?? 0);
+    const changeAmount = Number(order.paymentBreakdown?.changeAmount ?? 0);
+    const c2bPayments = Array.isArray(order.paymentBreakdown?.c2bPayments)
+        ? order.paymentBreakdown.c2bPayments
+        : [];
     if (c2bAmount > 0 || cashAmount > 0 || mpesaAmount > 0){
         addLine("--------------------------------------");
         addLine("PAYMENT BREAKDOWN", { bold: true, size: 9, gap: 2 });
-        if (c2bAmount > 0) addLine(`M-Pesa / Redeem: ${formatCurrency(c2bAmount)}`);
+        if (c2bPayments.length){
+            for (const payment of c2bPayments){
+                addLine(`M-Pesa ${payment.receipt || "transaction"}: ${formatCurrency(payment.amount)}`);
+            }
+        } else if (c2bAmount > 0){
+            addLine(`M-Pesa / Redeem: ${formatCurrency(c2bAmount)}`);
+        }
         if (cashAmount > 0) addLine(`Cash: ${formatCurrency(cashAmount)}`);
         if (mpesaAmount > 0) addLine(`M-Pesa balance: ${formatCurrency(mpesaAmount)}`);
+        if (changeAmount > 0) addLine(`Change returned: ${formatCurrency(changeAmount)}`);
     }
     if (order.salesChannel === "physical"){
         addLine(`Sold by: ${order.soldBy?.email || order.soldBy?.userId || "—"}`);

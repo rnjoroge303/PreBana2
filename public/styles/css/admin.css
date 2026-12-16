@@ -1669,6 +1669,42 @@ a {
     font-size: 0.75rem;
 }
 
+.posAdditionalC2bFields {
+    margin: 8px 0 12px;
+    padding: 12px;
+    border: 1px solid var(--admin-line);
+    border-radius: 8px;
+    background: var(--admin-rose-soft);
+}
+
+.posAdditionalC2bFields[hidden],
+.posBalanceSplit[hidden] {
+    display: none;
+}
+
+.posBalanceSplit {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 12px;
+    margin: 8px 0 14px;
+    padding: 12px;
+    border: 1px solid var(--admin-line);
+    border-radius: 8px;
+    background: var(--admin-rose-soft);
+}
+
+.posBalanceSplit legend {
+    padding: 0 6px;
+    color: var(--admin-ink);
+    font-size: 0.72rem;
+    font-weight: 700;
+}
+
+.posBalanceSplit .posPaymentHint {
+    grid-column: 1 / -1;
+    margin: 0 0 10px;
+}
+
 .posProductField {
     flex: 1 1 auto;
     min-width: 100px;

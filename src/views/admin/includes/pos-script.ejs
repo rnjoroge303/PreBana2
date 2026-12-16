@@ -15,8 +15,11 @@
         const c2bLookupType = document.getElementById("posC2bLookupType");
         const c2bReceiptField = document.getElementById("posC2bReceiptField");
         const c2bReceiptInput = document.getElementById("posC2bReceipt");
-        const balanceMethodField = document.getElementById("posBalanceMethodField");
-        const balanceMethod = document.getElementById("posBalanceMethod");
+        const additionalC2bFields = document.getElementById("posAdditionalC2bFields");
+        const balanceSplitField = document.getElementById("posBalanceSplit");
+        const balanceSplitHint = document.getElementById("posBalanceSplitHint");
+        const balanceCashInput = document.getElementById("posBalanceCashAmount");
+        const balanceMpesaInput = document.getElementById("posBalanceMpesaAmount");
         const feedback = document.getElementById("posFeedback");
         const submitButton = document.getElementById("posSubmit");
         const paymentHint = document.getElementById("posPaymentHint");
@@ -91,29 +94,33 @@
         function setPaymentMethod(){
             const isMpesa = methodSelect.value === "mpesa";
             const isManualPayment = methodSelect.value === "mpesa_manual";
-            const isMpesaBalance = isManualPayment && balanceMethod.value === "mpesa";
+            const showBalanceSplit = isManualPayment && balanceSplitField.dataset.visible === "true";
             const usePhoneLookup = isMpesa || (isManualPayment && c2bLookupType.value === "phone");
             const useReceiptLookup = isManualPayment && c2bLookupType.value === "receipt";
             c2bLookupTypeField.hidden = !isManualPayment;
             c2bLookupType.disabled = !isManualPayment;
-            phoneField.hidden = !(usePhoneLookup || isMpesaBalance);
-            phoneInput.disabled = !(usePhoneLookup || isMpesaBalance);
-            phoneInput.required = usePhoneLookup || isMpesaBalance;
+            phoneField.hidden = !(usePhoneLookup || (showBalanceSplit && Number(balanceMpesaInput.value) > 0));
+            phoneInput.disabled = !(usePhoneLookup || (showBalanceSplit && Number(balanceMpesaInput.value) > 0));
+            phoneInput.required = usePhoneLookup || (showBalanceSplit && Number(balanceMpesaInput.value) > 0);
             phoneInput.placeholder = "0712345678";
             c2bReceiptField.hidden = !useReceiptLookup;
             c2bReceiptInput.disabled = !useReceiptLookup;
             c2bReceiptInput.required = useReceiptLookup;
-            balanceMethodField.hidden = !isManualPayment || balanceMethodField.dataset.visible !== "true";
+            additionalC2bFields.hidden = !isManualPayment;
+            for (const input of additionalC2bFields.querySelectorAll("input")) input.disabled = !isManualPayment;
+            balanceSplitField.hidden = !showBalanceSplit;
+            balanceCashInput.disabled = !showBalanceSplit;
+            balanceMpesaInput.disabled = !showBalanceSplit;
             paymentHint.textContent = isMpesa
                 ? "An STK prompt will be sent to this phone. The sale is confirmed after payment is received."
                 : isManualPayment
                     ? useReceiptLookup
-                        ? "Enter the M-Pesa receipt code for an exact match. The payment must match the sale total and can only be used once."
-                        : "Enter the payer phone to find the newest unused payment matching the sale total. If Safaricom masked the phone, switch to receipt code."
+                        ? "Enter one unused M-Pesa receipt code. Add up to two more transaction receipt codes if needed."
+                        : "Enter a payer phone to find its newest unused M-Pesa payment. Add more transactions by entering their receipt codes."
                     : "Cash sales are recorded as paid immediately.";
             submitButton.textContent = isMpesa
                 ? "Send M-Pesa prompt"
-                : isManualPayment ? "Find payment and complete sale" : "Complete cash sale";
+                : isManualPayment ? "Redeem M-Pesa payments" : "Complete cash sale";
         }
 
         productSearch.addEventListener("input", () => {
@@ -160,12 +167,13 @@
         });
 
         methodSelect.addEventListener("change", () => {
-            balanceMethodField.dataset.visible = "false";
-            balanceMethod.value = "";
+            balanceSplitField.dataset.visible = "false";
+            balanceCashInput.value = "0";
+            balanceMpesaInput.value = "0";
             setPaymentMethod();
         });
         c2bLookupType.addEventListener("change", setPaymentMethod);
-        balanceMethod.addEventListener("change", setPaymentMethod);
+        balanceMpesaInput.addEventListener("input", setPaymentMethod);
         c2bReceiptInput.addEventListener("input", () => {
             c2bReceiptInput.value = c2bReceiptInput.value.toUpperCase();
         });
@@ -187,6 +195,10 @@
             try{
                 const body = Object.fromEntries(new FormData(form).entries());
                 body.items = [...cart].map(([productId, entry]) => ({ productId, quantity: entry.quantity }));
+                body.additionalC2bReceipts = [
+                    body.additionalC2bReceipt2,
+                    body.additionalC2bReceipt3
+                ].filter(Boolean);
                 const response = await fetch(`${posWorkspaceBase}/pos/sales`, {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
@@ -194,28 +206,31 @@
                 });
                 const result = await response.json();
                 if (!response.ok && result.requiresBalancePayment){
-                    balanceMethodField.dataset.visible = "true";
-                    balanceMethod.value = "";
+                    balanceSplitField.dataset.visible = "true";
+                    balanceCashInput.value = "0";
+                    balanceMpesaInput.value = "0";
+                    balanceSplitHint.textContent = `Enter cash and M-Pesa amounts that add up to ${currency(result.balanceAmount)}.`;
                     setPaymentMethod();
                     feedback.textContent = result.error;
-                    submitButton.textContent = "Complete remaining payment";
                     return;
                 }
                 if (!response.ok) throw new Error(result.error || "Sale could not be completed.");
 
                 cart.clear();
                 form.reset();
+                balanceSplitField.dataset.visible = "false";
                 setPaymentMethod();
                 renderCart();
                 if (result.paymentStatus === "paid"){
                     if (result.paymentReference) loadC2bPayments();
                     feedback.textContent = result.paymentReference
-                        ? `M-Pesa payment ${result.paymentReference} matched and redeemed. Total ${currency(result.total)}. `
+                        ? `M-Pesa payment${result.paymentReferences?.length > 1 ? "s" : ""} ${result.paymentReferences?.join(", ") || result.paymentReference} redeemed. Total ${currency(result.total)}.${result.changeAmount > 0 ? ` Give customer ${currency(result.changeAmount)} change.` : ""} `
                         : `Cash sale saved. Total ${currency(result.total)}. `;
                     appendReceiptButton(feedback, result.receiptUrl);
                     return;
                 }
-                feedback.textContent = `${result.customerMessage || "M-Pesa prompt sent."} Waiting for payment confirmation...`;
+                feedback.textContent = `${result.customerMessage || "M-Pesa prompt sent."} Cash received: ${currency(result.cashAmount)}. Waiting for M-Pesa confirmation...`;
+                if (result.paymentReference) loadC2bPayments();
                 await pollSaleStatus(result.orderId);
             } catch(error){
                 feedback.textContent = error.message;

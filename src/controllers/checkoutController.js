@@ -258,7 +258,7 @@ async function applyMpesaCallback(checkoutRequestId, callback) {
             ? receipt && amountMatches ? "pending" : "review_required"
             : callback.resultCode === 1032 ? "cancelled" : "failed";
         order.paymentMethod = splitMpesaAmount > 0
-            ? "M-Pesa C2B + M-Pesa STK Push"
+            ? `M-Pesa C2B${Number(order.paymentBreakdown?.cashAmount || 0) > 0 ? " + Cash" : ""} + M-Pesa STK Push`
             : "M-Pesa STK Push";
         order.paymentResultCode = callback.resultCode;
         order.paymentResultDescription = String(callback.resultDescription || "").slice(0, 255);

@@ -44,3 +44,28 @@ test("admin receipt page offers thermal printing and an admin PDF download", asy
     const pdf = await buildThermalReceiptPdf(order, { receiptTitle: "PARCEL RECEIPT" });
     assert.equal(pdf.subarray(0, 4).toString(), "%PDF");
 });
+
+test("receipt shows each redeemed M-Pesa transaction and returned change", () => {
+    const html = buildThermalReceiptHtml({
+        id: "PB-POS-20261216-ABC123",
+        createdAt: "2026-12-16T00:00:00.000Z",
+        paymentStatus: "paid",
+        paymentMethod: "M-Pesa C2B + Cash",
+        total: 250,
+        paymentBreakdown: {
+            c2bAmount: 300,
+            c2bPayments: [
+                { receipt: "C2BONE01", amount: 200 },
+                { receipt: "C2BTWO02", amount: 100 }
+            ],
+            cashAmount: 0,
+            mpesaAmount: 0,
+            changeAmount: 50
+        },
+        items: []
+    });
+
+    assert.match(html, /M-Pesa C2BONE01<\/span><strong>KSh 200/);
+    assert.match(html, /M-Pesa C2BTWO02<\/span><strong>KSh 100/);
+    assert.match(html, /Change returned<\/span><strong>KSh 50/);
+});
