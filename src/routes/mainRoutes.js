@@ -18,7 +18,6 @@ const router = express.Router()
 
 router.get('/admin/login', authController.showAdminLogin);
 router.post('/admin/login', authController.loginAdmin);
-router.post('/admin/login/verify', authController.verifyAdminLoginOtp);
 router.get('/admin/signup', requireRole('admin'), authController.showAdminSignup);
 router.post('/admin/signup', requireRole('admin'), authController.signupAdmin);
 
