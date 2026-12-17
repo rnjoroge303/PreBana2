@@ -241,14 +241,12 @@ async function startAdminLoginOtp(req, res, user){
     try{
         challenge = await beginLoginOtp(user, currentToken);
     } catch(error){
-        if (error.code !== "LOGIN_OTP_DELIVERY_FAILED"){
-            throw error;
-        }
-        console.error("[Auth] Gmail API login OTP delivery failed.", {
-            stage: error.cause?.stage || "configuration",
-            status: error.cause?.statusCode || null,
-            providerCode: error.cause?.providerCode || null,
-            providerMessage: error.cause?.providerMessage || error.cause?.message || "Unknown delivery error"
+        const cause = error.code === "LOGIN_OTP_DELIVERY_FAILED" ? error.cause : error;
+        console.error("[Auth] Admin/staff login OTP could not start.", {
+            stage: cause?.stage || "OTP setup",
+            status: cause?.statusCode || null,
+            providerCode: cause?.providerCode || null,
+            providerMessage: cause?.providerMessage || cause?.message || "Unknown OTP setup error"
         });
         clearLoginOtpCookie(res);
         return renderLogin("admin", res, "We could not send your verification code. Please try again later.", 503);

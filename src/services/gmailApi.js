@@ -64,7 +64,7 @@ async function sendLoginOtp({ email, code }){
         "Content-Transfer-Encoding: 8bit",
         "",
         `Your PreBana admin/staff sign-in code is ${code}.`,
-        "It expires in 5 minutes. If you did not request this code, you can ignore this email."
+        "It expires in 10 minutes. If you did not request this code, you can ignore this email."
     ].join("\r\n");
 
     try{
