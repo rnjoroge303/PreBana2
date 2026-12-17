@@ -570,8 +570,22 @@ function showClientSignup(req, res){
     return renderSignup("client", res, null, 200, getPostAuthPath("client", req.query.next));
 }
 
-function loginAdmin(req, res, next){
-    return login(req, res, "admin").catch(next);
+async function loginAdmin(req, res, next){
+    try{
+        return await login(req, res, "admin");
+    } catch(error){
+        console.error("[Auth] Admin/staff login failed.", {
+            stage: "Password login",
+            errorName: error?.name || "UnknownError"
+        });
+        clearLoginOtpCookie(res);
+        return renderLogin(
+            "admin",
+            res,
+            "Sign-in is temporarily unavailable. Please try again later.",
+            503
+        );
+    }
 }
 
 function loginClient(req, res, next){
