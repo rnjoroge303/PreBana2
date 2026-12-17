@@ -71,7 +71,10 @@ async function provisionDatabaseAdmin(collection){
     );
     if (existingUser){
         if (normalizeRole(existingUser.role) !== "admin"){
-            throw new Error("ADMIN_EMAIL is already registered as a non-admin user.");
+            console.error("[Auth] Bootstrap administrator email belongs to a non-admin account.", {
+                role: normalizeRole(existingUser.role) || "unknown"
+            });
+            return;
         }
         return;
     }

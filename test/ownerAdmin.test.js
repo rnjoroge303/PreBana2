@@ -160,6 +160,81 @@ test("owner administrator credentials are separate from the protected bootstrap 
     }
 });
 
+test("bootstrap email collision does not break client or staff authentication", async () => {
+    const authControllerPath = require.resolve("../src/controllers/authController");
+    const authPath = require.resolve("../src/middleware/auth");
+    const databasePath = require.resolve("../src/db/db");
+    const previousModules = new Map(
+        [authControllerPath, authPath, databasePath].map((modulePath) => [modulePath, require.cache[modulePath]])
+    );
+    const previousEnvironment = {
+        adminEmail: process.env.ADMIN_EMAIL,
+        adminPassword: process.env.ADMIN_PASSWORD,
+        jwtSecret: process.env.JWT_SECRET
+    };
+    const mongo = createFakeMongo();
+    process.env.ADMIN_EMAIL = "collision@example.com";
+    process.env.ADMIN_PASSWORD = "collision-secret-123";
+    process.env.JWT_SECRET = "collision-test-secret";
+    require.cache[databasePath] = {
+        id: databasePath,
+        filename: databasePath,
+        loaded: true,
+        exports: mongo
+    };
+    delete require.cache[authPath];
+    delete require.cache[authControllerPath];
+
+    try{
+        const authController = require(authControllerPath);
+        const users = (await mongo.getDb()).collection("users");
+        await users.insertOne({
+            _id: "client-collision",
+            email: "collision@example.com",
+            role: "client",
+            passwordHash: await bcrypt.hash("client-password-123", 4),
+            createdAt: new Date(),
+            permissions: []
+        });
+
+        await authController.initializeUserStore();
+
+        const loginResponse = {
+            status(statusCode){
+                this.statusCode = statusCode;
+                return this;
+            },
+            render(view, locals){
+                this.view = view;
+                this.locals = locals;
+                return this;
+            },
+            redirect(path){
+                this.redirectPath = path;
+                return this;
+            }
+        };
+        await authController.loginAdmin({
+            body: { email: "collision@example.com", password: "client-password-123" },
+            headers: {}
+        }, loginResponse, (error) => { throw error; });
+
+        assert.equal(loginResponse.statusCode, 401);
+        assert.match(loginResponse.locals.error, /incorrect/);
+    } finally{
+        for (const [modulePath, cachedModule] of previousModules){
+            delete require.cache[modulePath];
+            if (cachedModule) require.cache[modulePath] = cachedModule;
+        }
+        if (previousEnvironment.adminEmail === undefined) delete process.env.ADMIN_EMAIL;
+        else process.env.ADMIN_EMAIL = previousEnvironment.adminEmail;
+        if (previousEnvironment.adminPassword === undefined) delete process.env.ADMIN_PASSWORD;
+        else process.env.ADMIN_PASSWORD = previousEnvironment.adminPassword;
+        if (previousEnvironment.jwtSecret === undefined) delete process.env.JWT_SECRET;
+        else process.env.JWT_SECRET = previousEnvironment.jwtSecret;
+    }
+});
+
 test("staff section lists administrator accounts separately from staff permissions", async () => {
     const view = path.resolve(__dirname, "../src/views/admin/includes/team.ejs");
     const html = await ejs.renderFile(view, {
