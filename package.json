@@ -6,6 +6,8 @@
   "scripts": {
     "test": "node --test && npm run check",
     "check": "node scripts/ci-check.js",
+    "invoice": "node scripts/generateSoftwareInvoice.js",
+    "owner-guide": "node scripts/generateOwnerStaffGuide.js",
     "migrate:c2b": "node scripts/migrateC2bPayments.js",
     "cron:c2b-pull": "node scripts/syncC2bPull.js",
     "start": "node server.js",

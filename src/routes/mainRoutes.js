@@ -12,6 +12,7 @@ const activityLogController = require('../controllers/activityLogController');
 const activityLogStore = require('../models/activityLogStore');
 const activityLogger = require('../middleware/activityLogger');
 const mpesaConfigController = require('../controllers/mpesaConfigController');
+const categoryStore = require('../models/categoryStore');
 const { requireMpesaSettingsOwner, requirePermission, requireRole, requireSuperAdmin } = require('../middleware/auth');
 const { adminRouter: adminSubRoutes, staffRouter: staffSubRoutes } = require('./subRoutes');
 const router = express.Router()
@@ -109,8 +110,6 @@ router.post('/orders/:id/mpesa-confirmation', requireRole('client'), async (req,
         if (
             error.message === 'This order is already marked as paid.'
             || error.message.startsWith('Enter a valid M-Pesa')
-            || error.message.startsWith('We have not received a matching M-Pesa receipt')
-            || error.message.startsWith('The M-Pesa receipt amount')
         ) {
             return res.status(400).json({ error: error.message });
         }
@@ -121,6 +120,19 @@ router.get('/store', productController.showStore);
 router.get('/admin', requireRole('admin'), adminController.showDashboard);
 router.use('/staff', requireRole('staff'), activityLogger.captureStaffActivity);
 router.get('/staff', requireRole('staff'), adminController.showDashboard);
+router.post('/staff/orders/:id/payment', requireRole('staff'), requirePermission('customers_view'), async (req, res, next) => {
+    try {
+        const paymentMethod = String(req.body?.paymentMethod || "Confirmed by staff").trim() || "Confirmed by staff";
+        const order = await checkoutController.updateOrderPaymentStatus(req.params.id, 'paid', paymentMethod);
+        if (order.paymentStatus !== 'paid'){
+            return res.status(409).json({ error: order.paymentResultDescription || 'Inventory could not be confirmed for this paid order.' });
+        }
+        return res.json({ success: true, order });
+    } catch (error) {
+        if (error.message === 'Order not found.') return res.status(404).json({ error: 'Order not found.' });
+        return next(error);
+    }
+});
 
 function registerPosRoutes(routePrefix, role) {
     const workspaceBase = `/pre${routePrefix}`;
@@ -288,6 +300,14 @@ router.put('/admin/shipping', requireRole('admin'), shippingController.updateShi
 router.get('/admin/activity-logs', requireRole('admin'), activityLogController.listActivity);
 router.get('/admin/mpesa-settings', requireRole('admin'), requireMpesaSettingsOwner, mpesaConfigController.getSettings);
 router.put('/admin/mpesa-settings', requireRole('admin'), requireMpesaSettingsOwner, mpesaConfigController.updateSettings);
+router.get('/admin/categories', requireRole('admin'), async (req, res, next) => {
+    try { res.set('Cache-Control', 'no-store'); return res.json({ categories: await categoryStore.readCategories() }); }
+    catch (error) { return next(error); }
+});
+router.put('/admin/categories', requireRole('admin'), async (req, res, next) => {
+    try { return res.json({ success: true, categories: await categoryStore.saveCategories(req.body?.categories) }); }
+    catch (error) { return res.status(400).json({ error: error.message }); }
+});
 router.post('/admin/mpesa-settings/c2b-registration', requireRole('admin'), requireMpesaSettingsOwner, mpesaConfigController.registerC2B);
 router.post('/admin/mpesa-settings/c2b-pull-registration', requireRole('admin'), requireMpesaSettingsOwner, mpesaConfigController.registerPull);
 router.get('/admin/orders/payment-status', requireRole('admin'), async (req, res, next) => {

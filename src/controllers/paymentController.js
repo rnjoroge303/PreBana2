@@ -1,5 +1,6 @@
 const checkoutController = require("./checkoutController");
 const { formatPhoneNumber, initiateStkPush } = require("./stkPush");
+const mpesaConfigStore = require("../models/mpesaConfigStore");
 
 function accountReference(orderId) {
     const suffix = String(orderId).replace(/[^a-z0-9]/gi, "").slice(-4).toUpperCase();
@@ -13,6 +14,10 @@ async function initiateOrderPayment(req, res) {
     }
     if (order.paymentStatus === "paid" || (order.paymentResultCode === 0 && order.mpesa?.receipt)) {
         return res.status(409).json({ error: "Payment has already been confirmed for this order." });
+    }
+    const settings = await mpesaConfigStore.getPublicSettings();
+    if (!settings.enabled){
+        return res.status(409).json({ error: "M-Pesa integration is disabled. Pay using the displayed Paybill details, then submit your M-Pesa code." });
     }
 
     try {

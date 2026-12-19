@@ -77,6 +77,14 @@
                                 placeholder="e.g. +254 712 345 678" disabled>
                         </div>
                     </fieldset>
+                    <% if (typeof mpesaSettings !== "undefined" && mpesaSettings && mpesaSettings.enabled === false) { %>
+                        <section class="manualPaymentSticker" aria-label="M-Pesa payment sticker">
+                            <span class="eyebrow">PAY USING M-PESA</span>
+                            <div><strong>Paybill</strong><b><%= mpesaSettings.accountType === "paybill" ? mpesaSettings.shortCode : (mpesaSettings.tillNumber || mpesaSettings.shortCode) %></b></div>
+                            <div><strong>Account number</strong><b><%= mpesaSettings.accountNumber || "Use your order number" %></b></div>
+                            <p>Pay the order total, save the M-Pesa code, then enter it after placing the order.</p>
+                        </section>
+                    <% } %>
                     <div id="parcelDeliveryFields">
                         <label for="deliveryCounty">County</label>
                         <select id="deliveryCounty" name="county" required>
@@ -159,10 +167,13 @@
             id="catalogData"><%- JSON.stringify(products).replace(/</g, '\\u003c') %></script>
         <script type="application/json"
             id="shippingData"><%- JSON.stringify(typeof shippingRates !== "undefined" ? shippingRates : {}).replace(/</g, '\\u003c') %></script>
+        <script type="application/json"
+            id="mpesaSettingsData"><%- JSON.stringify(typeof mpesaSettings !== "undefined" ? mpesaSettings : { enabled: true }).replace(/</g, '\\u003c') %></script>
     </main>
     <script>
         const catalog = JSON.parse(document.getElementById("catalogData").textContent);
         const shippingRates = JSON.parse(document.getElementById("shippingData").textContent);
+        const mpesaSettings = JSON.parse(document.getElementById("mpesaSettingsData").textContent);
         const productById = new Map(catalog.map((product) => [product.id, product]));
         const cartStorageKey = "prebanaCart";
         const checkoutForm = document.getElementById("checkoutForm");
@@ -412,7 +423,14 @@
                 document.getElementById("successOrderId").textContent = result.orderId;
                 viewReceiptLink.href = `/pre/orders/${encodeURIComponent(currentOrderId)}/receipt`;
                 mpesaModal.hidden = false;
-                await sendMpesaPrompt();
+                if (mpesaSettings.enabled){
+                    await sendMpesaPrompt();
+                } else {
+                    mpesaModalTitle.textContent = "Submit your M-Pesa payment code";
+                    mpesaModalMessage.textContent = "Pay using the Paybill or Till sticker, then enter the M-Pesa transaction code below. The order will remain awaiting payment until staff or admin confirms it.";
+                    retryMpesaButton.hidden = true;
+                    mpesaConfirmationForm.closest("details").open = true;
+                }
             } catch (error) {
                 checkoutError.textContent = error.message;
                 checkoutError.hidden = false;
@@ -503,7 +521,13 @@
                     throw new Error(result.error || "Your M-Pesa confirmation could not be submitted.");
                 }
                 if (result.order.paymentStatus !== "paid") {
-                    throw new Error(result.order.paymentResultDescription || "Your payment is confirmed, but the order needs inventory review.");
+                    mpesaModalMessage.textContent = "Code submitted. Your order is awaiting payment confirmation by staff or admin.";
+                    mpesaError.textContent = "";
+                    mpesaError.hidden = true;
+                    confirmMpesaButton.disabled = false;
+                    confirmMpesaButton.textContent = "Code submitted";
+                    confirmMpesaButton.disabled = true;
+                    return;
                 }
                 mpesaModal.hidden = true;
                 orderReceivedModal.hidden = false;

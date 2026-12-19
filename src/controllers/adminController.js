@@ -2,6 +2,7 @@ const checkoutController = require("./checkoutController");
 const productController = require("./productController");
 const authController = require("./authController");
 const shippingStore = require("../models/shippingStore");
+const categoryStore = require("../models/categoryStore");
 const { STAFF_PERMISSION_OPTIONS } = require("../services/staffPermissions");
 const { isMpesaSettingsOwner, isSuperAdmin } = require("../middleware/auth");
 
@@ -61,7 +62,7 @@ async function showDashboard(req, res, next) {
     try {
         if (req.authUser.role === "staff"){
             const permissions = await authController.getStaffPermissions(req.authUser.id);
-            const [products, customers, onlineOrders] = await Promise.all([
+            const [products, customers, onlineOrders, categories] = await Promise.all([
                 permissions.includes("pos") || permissions.includes("products_view")
                     ? productController.readProducts()
                     : [],
@@ -70,22 +71,25 @@ async function showDashboard(req, res, next) {
                     : [],
                 permissions.includes("customers_view")
                     ? checkoutController.readOrders().then((orders) => orders.filter((order) => order.salesChannel !== "physical"))
-                    : []
+                    : [],
+                categoryStore.readCategories()
             ]);
             return res.render("admin/staffDashboard", {
                 operator: { ...req.authUser, permissions },
                 products,
                 customers,
                 onlineOrders,
+                categories,
                 workspaceBase: "/pre/staff",
                 staffPermissionOptions: STAFF_PERMISSION_OPTIONS
             });
         }
-        const [products, customers, orders, shippingRates] = await Promise.all([
+        const [products, customers, orders, shippingRates, categories] = await Promise.all([
             productController.readProducts(),
             checkoutController.listCustomers(),
             checkoutController.readOrders(),
-            shippingStore.readRates()
+            shippingStore.readRates(),
+            categoryStore.readCategories()
         ]);
         const [staff, admins, ownerAdmin] = await Promise.all([
             authController.listStaffUsers(),
@@ -204,6 +208,7 @@ async function showDashboard(req, res, next) {
             staffPermissionOptions: STAFF_PERMISSION_OPTIONS,
             counties: shippingStore.COUNTIES,
             shippingRates,
+            categories,
             stats: {
                 grossSales: paidOrders.reduce((total, order) => total + Number(order.total || 0), 0),
                 weeklySales: weeklyPaidOrders.reduce((total, order) => total + Number(order.total || 0), 0),

@@ -2,11 +2,11 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const productStore = require("../models/productStore");
+const categoryStore = require("../models/categoryStore");
 const { verifyRequestUser } = require("../middleware/auth");
 const { usesBlobStorage } = require("../db/storageMode");
 
 const uploadDirectory = path.join(__dirname, "..", "..", "public", "uploads", "products");
-const validCategories = new Set(["featured", "hair", "face", "body", "baby", "nails", "mens"]);
 const imageExtensions = {
     "image/jpeg": ".jpg",
     "image/png": ".png",
@@ -296,6 +296,7 @@ function parseImageUrl(value){
 async function validateProductFields(req, uploadedFiles){
     const name = String(req.body.name || "").trim();
     const category = String(req.body.category || "").trim();
+    const subcategory = String(req.body.subcategory || "").trim().slice(0, 60);
     const description = String(req.body.description || "").trim();
     const price = Number(req.body.price);
     const stock = Number(req.body.stock || 0);
@@ -307,7 +308,8 @@ async function validateProductFields(req, uploadedFiles){
     if (!description || description.length > 240){
         return { error: "Enter a product description up to 240 characters." };
     }
-    if (!validCategories.has(category)){
+    const categories = await categoryStore.readCategories();
+    if (!categories.some((entry) => entry.id === category)){
         return { error: "Choose a valid product category." };
     }
     if (!Number.isFinite(price) || price <= 0){
@@ -341,6 +343,7 @@ async function validateProductFields(req, uploadedFiles){
         fields: {
             name,
             category,
+            subcategory,
             description,
             price,
             stock,
@@ -352,8 +355,10 @@ async function validateProductFields(req, uploadedFiles){
 async function showStore(req, res, next){
     try{
         const products = (await readProducts()).filter((product) => Number(product.stock) > 0);
+        const categories = await categoryStore.readCategories();
         res.render("home", {
             products,
+            categories,
             isAuthenticated: Boolean(verifyRequestUser(req, "client"))
         });
     } catch(error){

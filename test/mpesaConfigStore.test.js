@@ -39,9 +39,11 @@ test("owner M-Pesa settings encrypt secrets and activate the configured Paybill"
     try{
         const unconfigured = await dependencies.store.getPublicSettings();
         assert.deepEqual(unconfigured, {
+            enabled: false,
             accountType: "till",
             environment: "sandbox",
             shortCode: "",
+            accountNumber: "",
             c2bSandboxShortCode: "",
             tillNumber: "",
             nominatedNumber: "",
@@ -80,9 +82,11 @@ test("owner M-Pesa settings encrypt secrets and activate the configured Paybill"
         }, "owner-1");
 
         assert.deepEqual(settings, {
+            enabled: true,
             accountType: "paybill",
             environment: "production",
             shortCode: "123456",
+            accountNumber: "",
             c2bSandboxShortCode: "600999",
             tillNumber: "",
             nominatedNumber: "254797510626",

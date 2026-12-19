@@ -11,6 +11,12 @@
         <span class="statusPill" id="mpesaConfigStatus">Loading</span>
     </div>
     <form id="mpesaSettingsForm" class="mpesaSettingsForm">
+        <label class="fieldLabel">M-Pesa integration
+            <select class="formControl" name="enabled" id="mpesaEnabled">
+                <option value="true">Enabled - send STK prompts</option>
+                <option value="false">Disabled - manual Paybill/Till sticker</option>
+            </select>
+        </label>
         <div class="formTwoCol">
             <label class="fieldLabel">Account type
                 <select class="formControl" name="accountType" id="mpesaAccountType" required>
@@ -36,6 +42,9 @@
             <label class="fieldLabel">M-Pesa number registered for Till / Paybill notification
                 <input class="formControl" name="nominatedNumber" inputmode="numeric" maxlength="12" placeholder="0797510626 or 254797510626">
                 <small>Enter the Safaricom phone number registered for Till / Paybill notifications in the M-Pesa organization account. This is used only when registering payment recovery (Pull Transactions).</small>
+            </label>
+            <label class="fieldLabel">Payment account number
+                <input class="formControl" name="accountNumber" maxlength="50" placeholder="Order number or customer account">
             </label>
         </div>
         <p class="panelDescription" id="mpesaAccountHelp">For Buy Goods, enter Safaricom's Store / Head Office shortcode as the business shortcode, and enter the customer-facing Till number separately.</p>
@@ -105,12 +114,14 @@
                 const result = await response.json();
                 if (!response.ok) throw new Error(result.error || "Could not load M-Pesa settings.");
                 const settings = result.settings;
+                form.elements.enabled.value = settings.enabled === false ? "false" : "true";
                 form.elements.accountType.value = settings.accountType || "till";
                 form.elements.environment.value = settings.environment || "sandbox";
                 form.elements.shortCode.value = settings.shortCode || "";
                 form.elements.c2bSandboxShortCode.value = settings.c2bSandboxShortCode || "";
                 form.elements.tillNumber.value = settings.tillNumber || "";
                 form.elements.nominatedNumber.value = settings.nominatedNumber || "";
+                form.elements.accountNumber.value = settings.accountNumber || "";
                 status.textContent = settings.credentialsConfigured ? "Configured" : "Needs credentials";
                 status.classList.toggle("statusPaid", settings.credentialsConfigured);
                 status.classList.toggle("statusPending", !settings.credentialsConfigured);
@@ -148,7 +159,9 @@
                 });
                 const result = await response.json();
                 if (!response.ok) throw new Error(result.error || "Could not save M-Pesa settings.");
-                feedback.textContent = "Settings saved. New STK prompts will use this business account.";
+                feedback.textContent = form.elements.enabled.value === "false"
+                    ? "Manual M-Pesa payment sticker enabled."
+                    : "Settings saved. New STK prompts will use this business account.";
                 ["consumerKey", "consumerSecret", "passkey"].forEach((name) => {
                     form.elements[name].value = "";
                 });

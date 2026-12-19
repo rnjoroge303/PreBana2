@@ -430,6 +430,7 @@
 			productIdInput.value = product.id;
 			adminProductForm.elements.name.value = product.name;
 			adminProductForm.elements.category.value = product.category;
+			if (adminProductForm.elements.subcategory) adminProductForm.elements.subcategory.value = product.subcategory || "";
 			adminProductForm.elements.price.value = product.price;
 			adminProductForm.elements.stock.value = product.stock;
 			adminProductForm.elements.description.value = product.description || "";

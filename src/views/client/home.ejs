@@ -30,12 +30,9 @@
             <div class="sidebarLabel">DISCOVER</div>
             <nav class="cgs" aria-label="Product categories">
                 <button class="cg" type="button" data-category="all" aria-pressed="true">All products</button>
-                <button class="cg" type="button" data-category="hair" aria-pressed="false">Hair care</button>
-                <button class="cg" type="button" data-category="face" aria-pressed="false">Face care</button>
-                <button class="cg" type="button" data-category="body" aria-pressed="false">Body care</button>
-                <button class="cg" type="button" data-category="baby" aria-pressed="false">Baby care</button>
-                <button class="cg" type="button" data-category="nails" aria-pressed="false">Nails</button>
-                <button class="cg" type="button" data-category="mens" aria-pressed="false">Men's care</button>
+                <% (typeof categories !== "undefined" ? categories : []).forEach((category) => { %>
+                    <button class="cg" type="button" data-category="<%= category.id %>" aria-pressed="false"><%= category.name %></button>
+                <% }); %>
             </nav>
             <div class="sidebarNote">
                 <span class="sidebarNoteMark" aria-hidden="true">✳</span>
@@ -57,13 +54,9 @@
                     <span class="srOnly">Filter products</span>
                     <select id="filterCategory" aria-label="Filter products">
                         <option value="all">All products</option>
-                        <option value="featured">Featured</option>
-                        <option value="hair">Hair Care</option>
-                        <option value="face">Face Care</option>
-                        <option value="body">Body Care</option>
-                        <option value="baby">Baby Care</option>
-                        <option value="nails">Nails</option>
-                        <option value="mens">Men's Care</option>
+                        <% (typeof categories !== "undefined" ? categories : []).forEach((category) => { %>
+                            <option value="<%= category.id %>"><%= category.name %></option>
+                        <% }); %>
                     </select>
                 </label>
                 <div class="navActions">

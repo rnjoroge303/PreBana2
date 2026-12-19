@@ -37,9 +37,11 @@ async function getCollection(){
 
 function getUnconfiguredConfig(){
     return {
+        enabled: false,
         accountType: "till",
         environment: "sandbox",
         shortCode: "",
+        accountNumber: "",
         c2bSandboxShortCode: "",
         tillNumber: "",
         nominatedNumber: "",
@@ -57,9 +59,11 @@ async function getActiveConfig(){
 
     const key = getEncryptionKey();
     return {
+        enabled: document.enabled !== false,
         accountType: document.accountType,
         environment: document.environment,
         shortCode: document.shortCode,
+        accountNumber: document.accountNumber || "",
         c2bSandboxShortCode: document.c2bSandboxShortCode || "",
         tillNumber: document.tillNumber || "",
         nominatedNumber: document.nominatedNumber || "",
@@ -77,9 +81,11 @@ async function getPublicSettings(){
     const document = await collection.findOne({ _id: documentId });
     if (document){
         return {
+            enabled: document.enabled !== false,
             accountType: document.accountType,
             environment: document.environment,
             shortCode: document.shortCode,
+            accountNumber: document.accountNumber || "",
             c2bSandboxShortCode: document.c2bSandboxShortCode || "",
             tillNumber: document.tillNumber || "",
             nominatedNumber: document.nominatedNumber || "",
@@ -89,9 +95,11 @@ async function getPublicSettings(){
     }
     const config = getUnconfiguredConfig();
     return {
+        enabled: config.enabled,
         accountType: config.accountType,
         environment: config.environment,
         shortCode: config.shortCode,
+        accountNumber: config.accountNumber || "",
         c2bSandboxShortCode: config.c2bSandboxShortCode,
         tillNumber: config.tillNumber,
         nominatedNumber: config.nominatedNumber,
@@ -101,9 +109,11 @@ async function getPublicSettings(){
 }
 
 async function updateSettings(input, updatedBy){
+    const enabled = String(input?.enabled ?? "true").trim().toLowerCase() !== "false";
     const accountType = String(input?.accountType || "").trim().toLowerCase();
     const environment = String(input?.environment || "").trim().toLowerCase();
     const shortCode = String(input?.shortCode || "").trim();
+    const accountNumber = String(input?.accountNumber || "").trim().slice(0, 50);
     const c2bSandboxShortCode = String(input?.c2bSandboxShortCode || "").trim();
     const tillNumber = String(input?.tillNumber || "").trim();
     const nominatedNumber = String(input?.nominatedNumber || "").trim();
@@ -136,11 +146,11 @@ async function updateSettings(input, updatedBy){
 
     const collection = await getCollection();
     const existing = await collection.findOne({ _id: documentId });
-    const key = getEncryptionKey();
+    const key = enabled ? getEncryptionKey() : null;
     const canReuseCredentials = Boolean(existing)
         && existing.environment === environment
         && String(existing.shortCode || "") === shortCode;
-    const fallback = canReuseCredentials
+    const fallback = canReuseCredentials && key
         ? Object.fromEntries(secretFields.map((field) => [
             field,
             decryptSecret(existing.secrets?.[field], key) || ""
@@ -157,25 +167,33 @@ async function updateSettings(input, updatedBy){
                 ? (nominatedNumber.startsWith("0") ? `254${nominatedNumber.slice(1)}` : nominatedNumber)
                 : ""
         );
-    const callbackToken = accountIdentityChanged
+    const callbackToken = key && accountIdentityChanged
         ? crypto.randomBytes(32).toString("hex")
-        : existing.secrets?.callbackToken
+        : key && existing?.secrets?.callbackToken
             ? decryptSecret(existing.secrets.callbackToken, key)
-            : crypto.randomBytes(32).toString("hex");
+            : existing?.secrets?.callbackToken
+                ? existing.secrets.callbackToken
+                : crypto.randomBytes(32).toString("hex");
     const secrets = {};
-    for (const field of secretFields){
-        const submitted = String(input?.[field] || "").trim();
-        const effective = submitted || fallback[field];
-        if (!effective){
-            throw new Error(`Enter the Daraja ${field === "passkey" ? "passkey" : field === "consumerKey" ? "consumer key" : "consumer secret"}.`);
+    if (enabled){
+        for (const field of secretFields){
+            const submitted = String(input?.[field] || "").trim();
+            const effective = submitted || fallback[field];
+            if (!effective){
+                throw new Error(`Enter the Daraja ${field === "passkey" ? "passkey" : field === "consumerKey" ? "consumer key" : "consumer secret"}.`);
+            }
+            secrets[field] = encryptSecret(effective, key);
         }
-        secrets[field] = encryptSecret(effective, key);
+    } else if (existing?.secrets){
+        Object.assign(secrets, existing.secrets);
     }
 
     const document = {
+        enabled,
         accountType,
         environment,
         shortCode,
+        accountNumber,
         c2bSandboxShortCode,
         tillNumber: accountType === "till" ? tillNumber : "",
         nominatedNumber: nominatedNumber
@@ -183,7 +201,9 @@ async function updateSettings(input, updatedBy){
             : "",
         secrets: {
             ...secrets,
-            callbackToken: encryptSecret(callbackToken, key)
+            callbackToken: key
+                ? encryptSecret(callbackToken, key)
+                : existing?.secrets?.callbackToken || ""
         },
         updatedAt: new Date().toISOString(),
         updatedBy: String(updatedBy || "")

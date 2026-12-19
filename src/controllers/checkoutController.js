@@ -2,6 +2,7 @@ const crypto = require("node:crypto");
 const productController = require("./productController");
 const orderStore = require("../models/orderStore");
 const shippingStore = require("../models/shippingStore");
+const mpesaConfigStore = require("../models/mpesaConfigStore");
 
 const { readOrders } = orderStore;
 
@@ -111,15 +112,10 @@ async function submitMpesaConfirmation(orderId, userId, paymentReference) {
         throw new Error("This order is already marked as paid.");
     }
     const savedReceipt = String(snapshot.mpesa?.receipt || "").trim().toUpperCase();
-    if (!savedReceipt || savedReceipt !== reference || snapshot.paymentResultCode !== 0) {
-        throw new Error("We have not received a matching M-Pesa receipt yet. Check the code and try again after Safaricom sends the payment confirmation.");
-    }
-    const receivedAmount = Number(snapshot.mpesa?.amount);
-    if (!Number.isFinite(receivedAmount) || Math.round(receivedAmount) !== Math.round(Number(snapshot.total))) {
-        throw new Error("The M-Pesa receipt amount does not match this order. Please contact the store.");
-    }
-
-    const stockError = await ensureOrderStockDeducted(snapshot);
+    const automaticMatch = savedReceipt === reference
+        && snapshot.paymentResultCode === 0
+        && Math.round(Number(snapshot.mpesa?.amount)) === Math.round(Number(snapshot.total));
+    const stockError = automaticMatch ? await ensureOrderStockDeducted(snapshot) : null;
     const order = await orderStore.updateOrder(orderId, (entry) => {
         if (entry.customer?.userId !== userId) {
             return null;
@@ -127,21 +123,22 @@ async function submitMpesaConfirmation(orderId, userId, paymentReference) {
         if (entry.paymentStatus === "paid") {
             return entry;
         }
-        const currentReceipt = String(entry.mpesa?.receipt || "").trim().toUpperCase();
-        if (currentReceipt !== reference || entry.paymentResultCode !== 0) {
-            return null;
+        entry.paymentReference = reference;
+        entry.paymentMethod = "M-Pesa manual verification";
+        entry.paymentResultDescription = "M-Pesa code submitted. Waiting for staff or admin confirmation.";
+        entry.paymentStatus = "awaiting_verification";
+        if (automaticMatch){
+            entry.paymentMethod = "M-Pesa STK Push";
+            entry.paymentConfirmedAt = new Date().toISOString();
+            if (stockError){
+                entry.paymentStatus = "review_required";
+                entry.paymentResultDescription = `Payment was confirmed, but inventory needs review: ${stockError}`;
+            } else {
+                entry.inventoryDeducted = true;
+                entry.paymentStatus = "paid";
+                entry.status = "processing";
+            }
         }
-        entry.paymentMethod = "M-Pesa STK Push";
-        entry.paymentReference = savedReceipt;
-        entry.paymentConfirmedAt = new Date().toISOString();
-        if (stockError){
-            entry.paymentStatus = "review_required";
-            entry.paymentResultDescription = `Payment was confirmed, but inventory needs review: ${stockError}`;
-            return entry;
-        }
-        entry.inventoryDeducted = true;
-        entry.paymentStatus = "paid";
-        entry.status = "processing";
         return entry;
     });
     if (!order) {
@@ -375,7 +372,8 @@ async function showCheckout(req, res, next) {
             products,
             customerEmail: req.authUser.email,
             counties: shippingStore.COUNTIES,
-            shippingRates: await shippingStore.readRates()
+            shippingRates: await shippingStore.readRates(),
+            mpesaSettings: await mpesaConfigStore.getPublicSettings()
         });
     } catch (error) {
         next(error);

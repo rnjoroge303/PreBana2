@@ -14,6 +14,16 @@ Replace `your-shop-domain` with the website address provided by the person who s
 
 Staff sign in through the same sign-in page as administrators. After signing in, each person is taken to the workspace allowed by their account.
 
+## Sign-in and account safety
+
+Administrators and staff sign in with their email and password at `/pre/admin/login`. Password-only sign-in is used by this deployment; customer accounts use `/pre/client/login`.
+
+- Use the email and password assigned to the account.
+- Give every staff member a separate account.
+- Administrators can create, update, and remove staff accounts.
+- Staff must not share an administrator password.
+- Staff permissions are checked when they open protected sections.
+
 ## Staff order and printing permissions
 
 Administrators can grant staff these order tools separately:
@@ -97,7 +107,7 @@ C2B and website/STK payments are presented together in the POS as one received-p
 5. In POS, select **Already paid by M-Pesa** and choose **Payer phone number** to match a normal phone-backed payment, then test **M-Pesa receipt code** with the mock receipt. Use a cart with the exact payment amount; verify a different amount returns 409 and a second redemption is blocked.
 6. Do not deploy the path-token registration change as if Production were already updated. The existing Production query-token URLs must remain available until Safaricom resets the registration and the new path URLs are registered. Legacy query-token callback routes remain enabled during that transition.
 
-The settings page is available to the bootstrap administrator and the separate owner administrator. The bootstrap account configured with `ADMIN_EMAIL` and `ADMIN_PASSWORD` remains available as a fallback and also requires the email verification code.
+The settings page is available to the bootstrap administrator and the separate owner administrator. The bootstrap account configured with `ADMIN_EMAIL` and `ADMIN_PASSWORD` remains available as a password-based fallback login.
 
 ## Staff accounts
 

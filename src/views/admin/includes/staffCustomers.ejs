@@ -24,6 +24,11 @@
                                         <button type="button" class="rowAction" data-staff-label="<%= order.id %>">Shipping label</button>
                                     <% } %>
                                     <button type="button" class="rowAction" data-staff-received="<%= order.id %>" <%= order.status === "received" ? "disabled" : "" %>><%= order.status === "received" ? "Received" : "Mark received" %></button>
+                                    <% if (order.paymentStatus !== "paid") { %>
+                                        <button type="button" class="rowAction" data-staff-payment="<%= order.id %>">Confirm payment</button>
+                                    <% } else { %>
+                                        <button type="button" class="rowAction" disabled>Paid</button>
+                                    <% } %>
                                 </div>
                             </td>
                         </tr>
@@ -44,6 +49,28 @@
             });
             document.querySelectorAll("[data-staff-label]").forEach((button) => {
                 button.addEventListener("click", () => window.open(`/pre/staff/orders/${encodeURIComponent(button.dataset.staffLabel)}/shipping-label`, "_blank", "noopener,noreferrer"));
+            });
+            document.querySelectorAll("[data-staff-payment]").forEach((button) => {
+                button.addEventListener("click", async () => {
+                    button.disabled = true;
+                    button.textContent = "Saving...";
+                    try {
+                        const response = await fetch(`/pre/staff/orders/${encodeURIComponent(button.dataset.staffPayment)}/payment`, {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ paymentMethod: "Confirmed by staff" })
+                        });
+                        const result = await response.json();
+                        if (!response.ok) throw new Error(result.error || "Could not confirm payment.");
+                        button.textContent = "Paid";
+                        const row = button.closest("tr");
+                        row.querySelector("td:nth-child(3)").textContent = "Paid";
+                    } catch (error) {
+                        window.alert(error.message);
+                        button.disabled = false;
+                        button.textContent = "Confirm payment";
+                    }
+                });
             });
             document.querySelectorAll("[data-staff-received]").forEach((button) => {
                 button.addEventListener("click", async () => {

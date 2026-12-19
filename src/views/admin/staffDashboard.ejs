@@ -74,11 +74,11 @@
                                     <label class="fieldLabel">Category
                                         <select class="formControl" name="category" required>
                                             <option value="">Choose a category</option>
-                                            <option value="featured">Featured</option><option value="hair">Hair care</option>
-                                            <option value="face">Face care</option><option value="body">Body care</option>
-                                            <option value="baby">Baby care</option><option value="nails">Nails</option>
-                                            <option value="mens">Men's care</option>
+                                            <% (typeof categories !== "undefined" ? categories : []).forEach((category) => { %><option value="<%= category.id %>"><%= category.name %></option><% }); %>
                                         </select>
+                                    </label>
+                                    <label class="fieldLabel">Sub-category
+                                        <input class="formControl" name="subcategory" maxlength="60" placeholder="Optional">
                                     </label>
                                     <label class="fieldLabel">Price (KSh)
                                         <input class="formControl" name="price" type="number" min="1" step="1" required>
@@ -229,6 +229,7 @@
                 if (product) {
                     productForm.elements.name.value = product.name;
                     productForm.elements.category.value = product.category;
+                    if (productForm.elements.subcategory) productForm.elements.subcategory.value = product.subcategory || "";
                     productForm.elements.price.value = product.price;
                     productForm.elements.stock.value = product.stock;
                     productForm.elements.description.value = product.description || "";
