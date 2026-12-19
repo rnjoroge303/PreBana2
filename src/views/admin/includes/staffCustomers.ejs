@@ -14,7 +14,9 @@
                         <tr data-staff-order="<%= order.id %>">
                             <td><strong><%= order.id %></strong><small><%= new Date(order.createdAt).toLocaleString("en-KE") %></small></td>
                             <td><%= order.customer?.name || "Customer" %><small><%= order.customer?.phone || "—" %></small></td>
-                            <td><%= order.paymentStatus === "paid" ? "Paid" : (order.paymentStatus || "Pending") %></td>
+                            <td><%= order.paymentStatus === "paid" ? "Paid" : (order.paymentStatus || "Pending") %>
+                                <% if (order.paymentProof) { %><a class="textLink" href="/pre/staff/orders/<%= encodeURIComponent(order.id) %>/payment-proof">View proof</a><% } %>
+                            </td>
                             <td><span class="statusPill"><%= order.status === "received" ? "Received" : (order.status || "processing") %></span></td>
                             <td>KSh <%= Number(order.total || 0).toLocaleString("en-KE") %></td>
                             <td>
@@ -29,6 +31,12 @@
                                     <% } else { %>
                                         <button type="button" class="rowAction" disabled>Paid</button>
                                     <% } %>
+                                    <select class="formControl staffOrderStatus" data-staff-status="<%= order.id %>" aria-label="Order status">
+                                        <option value="received" <%= order.status === "received" ? "selected" : "" %>>Received</option>
+                                        <option value="processing" <%= order.status === "processing" ? "selected" : "" %>>Processing</option>
+                                        <option value="dispatched" <%= order.status === "dispatched" ? "selected" : "" %>>Dispatched</option>
+                                        <option value="delivered" <%= order.status === "delivered" ? "selected" : "" %>>Delivered</option>
+                                    </select>
                                 </div>
                             </td>
                         </tr>
@@ -42,6 +50,28 @@
     </div>
     <script>
         (() => {
+            document.querySelectorAll("[data-staff-status]").forEach((select) => {
+                select.addEventListener("change", async () => {
+                    const previous = select.dataset.previousStatus || select.value;
+                    select.disabled = true;
+                    try {
+                        const response = await fetch(`/pre/staff/orders/${encodeURIComponent(select.dataset.staffStatus)}/status`, {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ status: select.value })
+                        });
+                        const result = await response.json();
+                        if (!response.ok) throw new Error(result.error || "Could not update order status.");
+                        select.dataset.previousStatus = select.value;
+                    } catch (error) {
+                        select.value = previous;
+                        window.alert(error.message);
+                    } finally {
+                        select.disabled = false;
+                    }
+                });
+                select.dataset.previousStatus = select.value;
+            });
             document.querySelectorAll("[data-staff-receipt]").forEach((button) => {
                 button.addEventListener("click", () => {
                     window.location.href = `/pre/staff/orders/${encodeURIComponent(button.dataset.staffReceipt)}/receipt`;

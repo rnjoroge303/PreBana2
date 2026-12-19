@@ -3,6 +3,7 @@ const productController = require("./productController");
 const authController = require("./authController");
 const shippingStore = require("../models/shippingStore");
 const categoryStore = require("../models/categoryStore");
+const commerceStore = require("../models/commerceStore");
 const { STAFF_PERMISSION_OPTIONS } = require("../services/staffPermissions");
 const { isMpesaSettingsOwner, isSuperAdmin } = require("../middleware/auth");
 
@@ -84,12 +85,13 @@ async function showDashboard(req, res, next) {
                 staffPermissionOptions: STAFF_PERMISSION_OPTIONS
             });
         }
-        const [products, customers, orders, shippingRates, categories] = await Promise.all([
+        const [products, customers, orders, shippingRates, categories, promotions] = await Promise.all([
             productController.readProducts(),
             checkoutController.listCustomers(),
             checkoutController.readOrders(),
             shippingStore.readRates(),
-            categoryStore.readCategories()
+            categoryStore.readCategories(),
+            commerceStore.listPromotions()
         ]);
         const [staff, admins, ownerAdmin] = await Promise.all([
             authController.listStaffUsers(),
@@ -209,10 +211,13 @@ async function showDashboard(req, res, next) {
             counties: shippingStore.COUNTIES,
             shippingRates,
             categories,
+            promotions,
             stats: {
                 grossSales: paidOrders.reduce((total, order) => total + Number(order.total || 0), 0),
                 weeklySales: weeklyPaidOrders.reduce((total, order) => total + Number(order.total || 0), 0),
                 totalOrders: orders.length,
+                lowStockProducts: products.filter((product) => Number(product.stock) > 0 && Number(product.stock) <= 5).length,
+                outOfStockProducts: products.filter((product) => Number(product.stock) <= 0).length,
                 pendingPayments: orders.filter((order) => order.paymentStatus !== "paid").length,
                 recentOrders: orders.slice(0, 4),
                 dailySales,

@@ -39,6 +39,11 @@
                 <p>Small rituals.<br><strong>Feel-good days.</strong></p>
             </div>
             <div class="sidebarFoot">A little care goes a long way.</div>
+            <nav class="storeFooterLinks" aria-label="Store information">
+                <a href="/pre/about">About</a>
+                <a href="/pre/faq">FAQ</a>
+                <a href="/pre/contact">Support</a>
+            </nav>
         </div>
         <div class="main">
             <div class="topNav">
@@ -339,10 +344,69 @@
         });
 
         document.querySelectorAll(".wishlist").forEach((button) => {
+            const productId = button.closest("[data-product-id]")?.dataset.productId;
+            let wishlist = [];
+            try { wishlist = JSON.parse(window.localStorage.getItem("prebanaWishlist") || "[]"); } catch { wishlist = []; }
+            if (productId && wishlist.includes(productId)) button.setAttribute("aria-pressed", "true");
             button.addEventListener("click", () => {
                 const saved = button.getAttribute("aria-pressed") !== "true";
                 button.setAttribute("aria-pressed", String(saved));
+                let savedWishlist = [];
+                try { savedWishlist = JSON.parse(window.localStorage.getItem("prebanaWishlist") || "[]"); } catch { savedWishlist = []; }
+                savedWishlist = saved
+                    ? [...new Set([...savedWishlist, productId])]
+                    : savedWishlist.filter((id) => id !== productId);
+                window.localStorage.setItem("prebanaWishlist", JSON.stringify(savedWishlist));
                 showToast(saved ? "Added to your wishlist." : "Removed from your wishlist.");
+            });
+        });
+
+        document.querySelectorAll("[data-review-product]").forEach((details) => {
+            const productId = details.dataset.reviewProduct;
+            const list = details.querySelector("[data-review-list]");
+            details.addEventListener("toggle", async () => {
+                if (!details.open) return;
+                try {
+                    const response = await fetch(`/pre/products/${encodeURIComponent(productId)}/reviews`);
+                    const result = await response.json();
+                    if (!response.ok) throw new Error(result.error || "Reviews could not be loaded.");
+                    list.replaceChildren();
+                    if (!result.reviews.length){
+                        list.textContent = "No reviews yet.";
+                    } else {
+                        result.reviews.forEach((review) => {
+                            const item = document.createElement("article");
+                            item.innerHTML = `<strong>${"★".repeat(review.rating)}${"☆".repeat(5 - review.rating)}</strong><p></p><small></small>`;
+                            item.querySelector("p").textContent = review.comment;
+                            item.querySelector("small").textContent = `${review.authorName} · ${new Date(review.createdAt).toLocaleDateString("en-KE")}`;
+                            list.append(item);
+                        });
+                    }
+                } catch (error) {
+                    list.textContent = error.message;
+                }
+            });
+            const form = details.querySelector("[data-review-form]");
+            form?.addEventListener("submit", async (event) => {
+                event.preventDefault();
+                const submit = form.querySelector("button");
+                submit.disabled = true;
+                try {
+                    const response = await fetch(`/pre/products/${encodeURIComponent(productId)}/reviews`, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify(Object.fromEntries(new FormData(form).entries()))
+                    });
+                    const result = await response.json();
+                    if (!response.ok) throw new Error(result.error || "Review could not be submitted.");
+                    form.reset();
+                    details.open = false;
+                    showToast("Review submitted.");
+                } catch (error) {
+                    showToast(error.message);
+                } finally {
+                    submit.disabled = false;
+                }
             });
         });
 

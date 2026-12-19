@@ -73,6 +73,9 @@
 							</span></td>
 						<td>
 							<%= order.mpesa?.receipt || order.paymentReference || "—" %>
+								<% if (order.paymentProof) { %>
+									<a class="textLink" href="/pre/admin/orders/<%= encodeURIComponent(order.id) %>/payment-proof">View payment proof</a>
+								<% } %>
 								<% if (order.paymentResultDescription && order.paymentStatus !=="paid" ) { %><small>
 										<%= order.paymentResultDescription %>
 									</small>
@@ -89,6 +92,12 @@
 								<button type="button" class="rowAction confirm-payment" data-order-id="<%= order.id %>"
 									<%=order.paymentStatus==="paid" ? "disabled" : "" %>><%=
 										order.paymentStatus==="paid" ? "Paid" : "Confirm payment" %></button>
+								<select class="formControl adminOrderStatus" data-order-status="<%= order.id %>" aria-label="Order status">
+									<option value="received" <%= order.status === "received" ? "selected" : "" %>>Received</option>
+									<option value="processing" <%= order.status === "processing" ? "selected" : "" %>>Processing</option>
+									<option value="dispatched" <%= order.status === "dispatched" ? "selected" : "" %>>Dispatched</option>
+									<option value="delivered" <%= order.status === "delivered" ? "selected" : "" %>>Delivered</option>
+								</select>
 								<button type="button" class="rowAction rowActionDanger delete-order"
 									data-order-id="<%= order.id %>">Delete order</button>
 							</div>
@@ -111,6 +120,27 @@
 	const receiptButtons = document.querySelectorAll(".print-receipt");
 	const shippingLabelButtons = document.querySelectorAll(".print-label");
 	const paymentButtons = document.querySelectorAll(".confirm-payment");
+	document.querySelectorAll("[data-order-status]").forEach((select) => {
+		select.addEventListener("change", async () => {
+			const previous = select.dataset.previousStatus || select.value;
+			select.disabled = true;
+			try {
+				const response = await fetch(`/pre/admin/orders/${encodeURIComponent(select.dataset.orderStatus)}/status`, {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({ status: select.value })
+				});
+				const result = await response.json();
+				if (!response.ok) throw new Error(result.error || "Order status could not be updated.");
+			} catch (error) {
+				select.value = previous;
+				window.alert(error.message);
+		 } finally {
+				select.disabled = false;
+			}
+		});
+		select.dataset.previousStatus = select.value;
+	});
 	const deleteOrderButtons = document.querySelectorAll(".delete-order");
 	const customerCount = document.getElementById("customerCount");
 	const paymentStatusRefreshFeedback = document.getElementById("paymentStatusRefreshFeedback");

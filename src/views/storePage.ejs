@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title><%= pageTitle %> | PreBana Cosmetics</title>
+    <link rel="stylesheet" href="/styles/css/main.css">
+    <link rel="stylesheet" href="/styles/css/checkout.css">
+</head>
+<body>
+    <header class="checkoutHeader">
+        <a class="logo" href="/pre/store" aria-label="PreBana Cosmetics home">
+            <img class="brandLogo" src="/uploads/logo/preLogo.jpeg" alt="PreBana Cosmetics">
+        </a>
+        <a class="checkoutBack" href="/pre/store">← Back to shop</a>
+    </header>
+    <main class="checkoutMain">
+        <section class="orderHistory">
+            <div class="orderHistoryHeading">
+                <div>
+                    <p class="eyebrow"><span class="eyebrowLine"></span> <%= pageEyebrow %></p>
+                    <h1><%= pageHeading %></h1>
+                </div>
+            </div>
+            <article class="orderHistoryCard">
+                <% if (pageTitle === "Frequently asked questions") { %>
+                    <div class="orderHistoryDetails">
+                        <p><strong>How do I pay?</strong> You can use M-Pesa STK or the manual Paybill/Till payment shown at checkout.</p>
+                        <p><strong>How do I track an order?</strong> Sign in and open My orders.</p>
+                        <p><strong>Can I change a delivery address?</strong> Contact support before the order is dispatched.</p>
+                        <p><strong>How do I submit a payment code?</strong> Enter the M-Pesa transaction code shown on your receipt.</p>
+                    </div>
+                <% } else if (pageTitle === "Contact and support") { %>
+                    <div class="orderHistoryDetails">
+                        <p><strong>Order support</strong> Include your order number, phone number, and payment code when requesting help.</p>
+                        <p><strong>Store email</strong> The shop administrator can add the official support email in store settings.</p>
+                    </div>
+                <% } else { %>
+                    <p><%= pageContent %></p>
+                <% } %>
+            </article>
+        </section>
+    </main>
+</body>
+</html>

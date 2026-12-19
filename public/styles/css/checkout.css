@@ -665,6 +665,96 @@
     margin: 8px 0 0;
     color: #52635c;
 }
+.promoCodeField {
+    margin: 8px 0;
+}
+.promoCodeField > div {
+    display: flex;
+    gap: 8px;
+}
+.promoCodeField input {
+    flex: 1;
+}
+.promoCodeField button,
+.addressForm button,
+.reviewForm button {
+    border: 0;
+    border-radius: 10px;
+    background: #347b57;
+    color: #fff;
+    padding: 10px 14px;
+    cursor: pointer;
+}
+.addressForm {
+    display: grid;
+    gap: 10px;
+    max-width: 620px;
+}
+.addressForm label,
+.reviewForm label {
+    display: grid;
+    gap: 6px;
+}
+.addressForm input,
+.addressForm textarea,
+.reviewForm select,
+.reviewForm textarea {
+    border: 1px solid #dfe7eb;
+    border-radius: 8px;
+    padding: 10px;
+}
+.addressList {
+    display: grid;
+    gap: 10px;
+    margin-top: 16px;
+}
+.savedAddress {
+    border: 1px solid #dfe7eb;
+    border-radius: 10px;
+    padding: 12px;
+}
+.orderStatusTracker {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 6px;
+    margin: 14px 0;
+}
+.orderStatusStep {
+    position: relative;
+    text-align: center;
+    color: #89958f;
+    font-size: 11px;
+}
+.orderStatusStep::before {
+    content: "";
+    position: absolute;
+    top: 8px;
+    left: -50%;
+    width: 100%;
+    height: 2px;
+    background: #dfe7eb;
+}
+.orderStatusStep:first-child::before {
+    display: none;
+}
+.orderStatusStep span {
+    position: relative;
+    display: block;
+    width: 18px;
+    height: 18px;
+    margin: 0 auto 5px;
+    border: 2px solid #dfe7eb;
+    border-radius: 50%;
+    background: #fff;
+}
+.orderStatusStep.isComplete::before,
+.orderStatusStep.isComplete span {
+    border-color: #347b57;
+    background: #347b57;
+}
+.orderStatusStep.isComplete strong {
+    color: #347b57;
+}
 .mpesaConfirmationForm {
     display: grid;
     gap: 9px;

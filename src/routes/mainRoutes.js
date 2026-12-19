@@ -1,4 +1,6 @@
 const express = require('express');
+const multer = require('multer');
+const crypto = require('node:crypto');
 const adminController = require('../controllers/adminController');
 const checkoutController = require('../controllers/checkoutController');
 const receiptController = require('../controllers/receiptController');
@@ -13,6 +15,7 @@ const activityLogStore = require('../models/activityLogStore');
 const activityLogger = require('../middleware/activityLogger');
 const mpesaConfigController = require('../controllers/mpesaConfigController');
 const categoryStore = require('../models/categoryStore');
+const commerceStore = require('../models/commerceStore');
 const { requireMpesaSettingsOwner, requirePermission, requireRole, requireSuperAdmin } = require('../middleware/auth');
 const { adminRouter: adminSubRoutes, staffRouter: staffSubRoutes } = require('./subRoutes');
 const router = express.Router()
@@ -95,6 +98,37 @@ router.delete('/orders/:id', requireRole('client'), async (req, res, next) => {
         return next(error);
     }
 });
+const paymentProofUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 3 * 1024 * 1024, files: 1 },
+    fileFilter: (req, file, callback) => ["image/jpeg", "image/png", "image/webp"].includes(file.mimetype)
+        ? callback(null, true)
+        : callback(new Error("Payment proof must be a JPEG, PNG, or WebP image."))
+});
+router.post('/orders/:id/payment-proof', requireRole('client'), paymentProofUpload.single("proof"), async (req, res, next) => {
+    try {
+        if (!req.file) return res.status(400).json({ error: "Choose a payment proof image." });
+        const order = await checkoutController.getOrderById(req.params.id);
+        if (!order || order.customer?.userId !== req.authUser.id) return res.status(404).json({ error: "Order not found." });
+        const proof = {
+            id: crypto.randomUUID(),
+            name: req.file.originalname.slice(0, 150),
+            mimeType: req.file.mimetype,
+            dataUrl: `data:${req.file.mimetype};base64,${req.file.buffer.toString("base64")}`,
+            uploadedAt: new Date().toISOString()
+        };
+        const updated = await orderStore.updateOrder(order.id, (entry) => {
+            entry.paymentProof = proof;
+            entry.paymentProofSubmittedAt = proof.uploadedAt;
+            return entry;
+        });
+        if (!updated) return res.status(404).json({ error: "Order not found." });
+        return res.json({ success: true, paymentProof: { id: proof.id, name: proof.name, uploadedAt: proof.uploadedAt } });
+    } catch (error) {
+        if (error instanceof multer.MulterError) return res.status(400).json({ error: error.code === "LIMIT_FILE_SIZE" ? "Payment proof must be 3 MB or smaller." : error.message });
+        return res.status(error.message?.includes("JPEG") ? 400 : 500).json({ error: error.message || "Payment proof could not be uploaded." });
+    }
+});
 router.post('/orders/:id/mpesa-confirmation', requireRole('client'), async (req, res, next) => {
     try {
         const order = await checkoutController.submitMpesaConfirmation(
@@ -117,9 +151,74 @@ router.post('/orders/:id/mpesa-confirmation', requireRole('client'), async (req,
     }
 });
 router.get('/store', productController.showStore);
+router.get('/about', (req, res) => res.render('storePage', {
+    pageTitle: 'About PreBana',
+    pageEyebrow: 'OUR STORY',
+    pageHeading: 'Thoughtful beauty for everyday life',
+    pageContent: 'PreBana Cosmetics is a simple, customer-friendly shop for everyday beauty essentials, skincare favorites, and the little rituals that make you feel cared for.'
+}));
+router.get('/faq', (req, res) => res.render('storePage', {
+    pageTitle: 'Frequently asked questions',
+    pageEyebrow: 'FAQ',
+    pageHeading: 'How can we help?',
+    pageContent: 'Delivery, payment, order confirmation, and product questions are answered here.'
+}));
+router.get('/contact', (req, res) => res.render('storePage', {
+    pageTitle: 'Contact and support',
+    pageEyebrow: 'SUPPORT',
+    pageHeading: 'Talk to PreBana',
+    pageContent: 'For orders, deliveries, and payment support, contact the store through the details displayed at the shop.'
+}));
+router.post('/promo/validate', requireRole('client'), async (req, res, next) => {
+    try {
+        const subtotal = Number(req.body?.subtotal);
+        if (!Number.isFinite(subtotal) || subtotal <= 0) return res.status(400).json({ error: 'Enter a valid order amount.' });
+        const result = await commerceStore.validatePromotion(req.body?.code, subtotal);
+        if (!result.valid) return res.status(400).json({ error: result.message });
+        return res.json({ success: true, ...result });
+    } catch (error) { return next(error); }
+});
+router.get('/addresses', requireRole('client'), async (req, res, next) => {
+    try { return res.json({ addresses: await commerceStore.listAddresses(req.authUser.id) }); }
+    catch (error) { return next(error); }
+});
+router.post('/addresses', requireRole('client'), async (req, res, next) => {
+    try { return res.status(201).json({ addresses: await commerceStore.saveAddress(req.authUser.id, req.body) }); }
+    catch (error) { return res.status(400).json({ error: error.message }); }
+});
+router.put('/addresses/:id', requireRole('client'), async (req, res, next) => {
+    try { return res.json({ addresses: await commerceStore.saveAddress(req.authUser.id, { ...req.body, id: req.params.id }) }); }
+    catch (error) { return res.status(400).json({ error: error.message }); }
+});
+router.delete('/addresses/:id', requireRole('client'), async (req, res, next) => {
+    try { return res.json({ addresses: await commerceStore.deleteAddress(req.authUser.id, req.params.id) }); }
+    catch (error) { return next(error); }
+});
+router.get('/products/:id/reviews', async (req, res, next) => {
+    try { return res.json({ reviews: await commerceStore.listReviews(req.params.id) }); }
+    catch (error) { return next(error); }
+});
+router.post('/products/:id/reviews', requireRole('client'), async (req, res, next) => {
+    try {
+        const review = await commerceStore.addReview({
+            ...req.body,
+            productId: req.params.id,
+            authorId: req.authUser.id,
+            authorName: req.authUser.email
+        });
+        return res.status(201).json({ success: true, review });
+    } catch (error) { return res.status(400).json({ error: error.message }); }
+});
 router.get('/admin', requireRole('admin'), adminController.showDashboard);
 router.use('/staff', requireRole('staff'), activityLogger.captureStaffActivity);
 router.get('/staff', requireRole('staff'), adminController.showDashboard);
+router.get('/staff/orders/:id/payment-proof', requireRole('staff'), requirePermission('customers_view'), async (req, res, next) => {
+    try {
+        const order = await checkoutController.getOrderById(req.params.id);
+        if (!order?.paymentProof?.dataUrl) return res.status(404).send("Payment proof not found.");
+        return res.type("html").send(`<html><body style="margin:0;background:#111;display:grid;place-items:center;min-height:100vh"><img src="${order.paymentProof.dataUrl}" style="max-width:100%;max-height:100vh" alt="Payment proof"></body></html>`);
+    } catch (error) { return next(error); }
+});
 router.post('/staff/orders/:id/payment', requireRole('staff'), requirePermission('customers_view'), async (req, res, next) => {
     try {
         const paymentMethod = String(req.body?.paymentMethod || "Confirmed by staff").trim() || "Confirmed by staff";
@@ -127,6 +226,16 @@ router.post('/staff/orders/:id/payment', requireRole('staff'), requirePermission
         if (order.paymentStatus !== 'paid'){
             return res.status(409).json({ error: order.paymentResultDescription || 'Inventory could not be confirmed for this paid order.' });
         }
+        await activityLogStore.recordActivity({
+            actorId: req.authUser.id,
+            actorEmail: req.authUser.email,
+            action: "action",
+            method: "POST",
+            path: `/pre/staff/orders/${req.params.id}/payment`,
+            statusCode: 200,
+            summary: `Confirmed payment for order ${order.id}`,
+            detail: `Payment method: ${paymentMethod}.`
+        }).catch(() => {});
         return res.json({ success: true, order });
     } catch (error) {
         if (error.message === 'Order not found.') return res.status(404).json({ error: 'Order not found.' });
@@ -219,6 +328,30 @@ function registerOrderProcessingRoutes(routePrefix, role){
         }
     });
 
+    router.post(`${base}/orders/:id/status`, requireRole(role), ...permission, async (req, res, next) => {
+        try {
+            const order = await checkoutController.updateOrderStatus(req.params.id, req.body?.status, req.authUser);
+            if (role === "staff"){
+                await activityLogStore.recordActivity({
+                    actorId: req.authUser.id,
+                    actorEmail: req.authUser.email,
+                    action: "action",
+                    method: "POST",
+                    path: `${publicBase}/orders/${req.params.id}/status`,
+                    statusCode: 200,
+                    summary: `Changed order ${order.id} to ${order.status}`,
+                    detail: `Order fulfillment status changed to ${order.status}.`
+                }).catch(() => {});
+            }
+            return res.json({ success: true, order });
+        } catch (error){
+            if (error.message === "Order not found." || error.message === "Choose a valid order status.") {
+                return res.status(error.message === "Order not found." ? 404 : 400).json({ error: error.message });
+            }
+            return next(error);
+        }
+    });
+
     const printPermission = role === 'staff'
         ? [requirePermission('print_orders')]
         : [];
@@ -305,8 +438,49 @@ router.get('/admin/categories', requireRole('admin'), async (req, res, next) => 
     catch (error) { return next(error); }
 });
 router.put('/admin/categories', requireRole('admin'), async (req, res, next) => {
-    try { return res.json({ success: true, categories: await categoryStore.saveCategories(req.body?.categories) }); }
+    try {
+        const categories = await categoryStore.saveCategories(req.body?.categories);
+        await activityLogStore.recordActivity({
+            actorId: req.authUser.id,
+            actorEmail: req.authUser.email,
+            action: "action",
+            method: "PUT",
+            path: "/pre/admin/categories",
+            statusCode: 200,
+            summary: "Updated product categories",
+            detail: `${categories.length} categories are configured.`
+        }).catch(() => {});
+        return res.json({ success: true, categories });
+    }
     catch (error) { return res.status(400).json({ error: error.message }); }
+});
+router.get('/staff/categories', requireRole('staff'), requirePermission('categories_manage'), async (req, res, next) => {
+    try { res.set('Cache-Control', 'no-store'); return res.json({ categories: await categoryStore.readCategories() }); }
+    catch (error) { return next(error); }
+});
+router.put('/staff/categories', requireRole('staff'), requirePermission('categories_manage'), async (req, res, next) => {
+    try {
+        const categories = await categoryStore.saveCategories(req.body?.categories);
+        await activityLogStore.recordActivity({
+            actorId: req.authUser.id,
+            actorEmail: req.authUser.email,
+            action: "action",
+            method: "PUT",
+            path: "/pre/staff/categories",
+            statusCode: 200,
+            summary: "Updated product categories",
+            detail: `${categories.length} categories are configured.`
+        }).catch(() => {});
+        return res.json({ success: true, categories });
+    } catch (error) { return res.status(400).json({ error: error.message }); }
+});
+router.get('/admin/promotions', requireRole('admin'), async (req, res, next) => {
+    try { return res.json({ promotions: await commerceStore.listPromotions() }); }
+    catch (error) { return next(error); }
+});
+router.put('/admin/promotions', requireRole('admin'), async (req, res, next) => {
+    try { return res.json({ success: true, promotions: await commerceStore.savePromotions(req.body?.promotions) }); }
+    catch (error) { return next(error); }
 });
 router.post('/admin/mpesa-settings/c2b-registration', requireRole('admin'), requireMpesaSettingsOwner, mpesaConfigController.registerC2B);
 router.post('/admin/mpesa-settings/c2b-pull-registration', requireRole('admin'), requireMpesaSettingsOwner, mpesaConfigController.registerPull);
@@ -372,6 +546,13 @@ router.get('/admin/orders/:id/shipping-label', requireRole('admin'), async (req,
         return next(error);
     }
 });
+router.get('/admin/orders/:id/payment-proof', requireRole('admin'), async (req, res, next) => {
+    try {
+        const order = await checkoutController.getOrderById(req.params.id);
+        if (!order?.paymentProof?.dataUrl) return res.status(404).send("Payment proof not found.");
+        return res.type("html").send(`<html><body style="margin:0;background:#111;display:grid;place-items:center;min-height:100vh"><img src="${order.paymentProof.dataUrl}" style="max-width:100%;max-height:100vh" alt="Payment proof"></body></html>`);
+    } catch (error) { return next(error); }
+});
 router.post('/admin/orders/:id/payment', requireRole('admin'), async (req, res, next) => {
     try {
         const paymentMethod = String(req.body?.paymentMethod || "Confirmed by admin").trim() || "Confirmed by admin";
@@ -381,6 +562,16 @@ router.post('/admin/orders/:id/payment', requireRole('admin'), async (req, res, 
                 error: order.paymentResultDescription || 'Inventory could not be confirmed for this paid order.'
             });
         }
+        await activityLogStore.recordActivity({
+            actorId: req.authUser.id,
+            actorEmail: req.authUser.email,
+            action: "action",
+            method: "POST",
+            path: `/pre/admin/orders/${req.params.id}/payment`,
+            statusCode: 200,
+            summary: `Confirmed payment for order ${order.id}`,
+            detail: `Payment method: ${paymentMethod}.`
+        }).catch(() => {});
         return res.json({ success: true, order });
     } catch (error) {
         if (error.message === 'Order not found.') {

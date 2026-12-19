@@ -304,6 +304,51 @@
     stroke-linejoin: round;
     stroke-width: 1.8;
 }
+.productReviews {
+    margin-top: 10px;
+    border-top: 1px solid #f0f0eb;
+    padding-top: 8px;
+    font-size: 0.72rem;
+}
+.productReviews summary {
+    cursor: pointer;
+    color: var(--rose);
+    font-weight: 700;
+}
+.reviewList {
+    display: grid;
+    gap: 8px;
+    margin: 8px 0;
+}
+.reviewList article {
+    border-radius: 8px;
+    background: #fff8fb;
+    padding: 8px;
+}
+.reviewList p {
+    margin: 4px 0;
+}
+.reviewForm {
+    display: grid;
+    gap: 8px;
+}
+.reviewForm button {
+    border: 0;
+    border-radius: 6px;
+    background: var(--leaf);
+    color: white;
+    padding: 8px;
+}
+.storeFooterLinks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 10px 18px;
+}
+.storeFooterLinks a {
+    color: inherit;
+    font-size: 0.68rem;
+}
 @media (max-width: 640px){
     .galleryArrow{
         width: 32px;

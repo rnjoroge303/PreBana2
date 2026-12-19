@@ -29,6 +29,30 @@
             <h3 class="pname"><%= product.name %></h3>
             <p class="desc"><%= product.description || "Thoughtfully chosen for your everyday routine." %></p>
             <p class="productStock"><strong><%= Number(product.stock) %></strong> available</p>
+            <details class="productReviews" data-review-product="<%= product.id %>">
+                <summary>Reviews</summary>
+                <div class="reviewList" data-review-list>Loading reviews...</div>
+                <% if (typeof isAuthenticated !== "undefined" && isAuthenticated) { %>
+                    <form class="reviewForm" data-review-form>
+                        <label>Rating
+                            <select name="rating" required>
+                                <option value="">Choose rating</option>
+                                <option value="5">5 - Excellent</option>
+                                <option value="4">4 - Good</option>
+                                <option value="3">3 - Okay</option>
+                                <option value="2">2 - Poor</option>
+                                <option value="1">1 - Very poor</option>
+                            </select>
+                        </label>
+                        <label>Your review
+                            <textarea name="comment" rows="3" maxlength="500" required></textarea>
+                        </label>
+                        <button type="submit">Submit review</button>
+                    </form>
+                <% } else { %>
+                    <p><a href="/pre/client/login">Sign in</a> to write a review.</p>
+                <% } %>
+            </details>
             <div class="productBottom">
                 <p class="pprice">Ksh <%= Number(product.price).toLocaleString("en-KE") %></p>
                 <button class="addToBag" type="button" data-add-to-bag data-product-name="<%= product.name %>" aria-label="Add <%= product.name %> to bag">

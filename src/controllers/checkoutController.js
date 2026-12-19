@@ -3,6 +3,7 @@ const productController = require("./productController");
 const orderStore = require("../models/orderStore");
 const shippingStore = require("../models/shippingStore");
 const mpesaConfigStore = require("../models/mpesaConfigStore");
+const commerceStore = require("../models/commerceStore");
 
 const { readOrders } = orderStore;
 
@@ -163,6 +164,32 @@ async function markOrderReceived(orderId, receivedBy){
             email: String(receivedBy?.email || ""),
             role: String(receivedBy?.role || "")
         };
+        return entry;
+    });
+    if (!order) throw new Error("Order not found.");
+    return order;
+}
+
+async function updateOrderStatus(orderId, status, updatedBy){
+    const allowedStatuses = ["received", "processing", "dispatched", "delivered"];
+    const nextStatus = String(status || "").trim().toLowerCase();
+    if (!allowedStatuses.includes(nextStatus)){
+        throw new Error("Choose a valid order status.");
+    }
+    const snapshot = await getOrderById(orderId);
+    if (!snapshot) throw new Error("Order not found.");
+    const order = await orderStore.updateOrder(orderId, (entry) => {
+        entry.status = nextStatus;
+        entry.statusUpdatedAt = new Date().toISOString();
+        entry.statusUpdatedBy = {
+            userId: String(updatedBy?.id || ""),
+            email: String(updatedBy?.email || ""),
+            role: String(updatedBy?.role || "")
+        };
+        entry.statusHistory = [
+            ...(Array.isArray(entry.statusHistory) ? entry.statusHistory : []),
+            { status: nextStatus, createdAt: new Date().toISOString(), updatedBy: String(updatedBy?.email || "") }
+        ].slice(-50);
         return entry;
     });
     if (!order) throw new Error("Order not found.");
@@ -436,6 +463,15 @@ async function placeOrder(req, res, next) {
         const shippingRates = await shippingStore.readRates();
         const subtotal = items.reduce((sum, item) => sum + item.lineTotal, 0);
         const shippingFee = isShopPickup ? 0 : Number(shippingRates[county] || 0);
+        const promoCode = String(req.body.promoCode || "").trim().toUpperCase();
+        let discount = 0;
+        let validatedPromoCode = "";
+        if (promoCode){
+            const promotion = await commerceStore.validatePromotion(promoCode, subtotal);
+            if (!promotion.valid) return res.status(400).json({ error: promotion.message });
+            discount = promotion.discount;
+            validatedPromoCode = promotion.code;
+        }
 
         const order = {
             id: `PB-${new Date().toISOString().slice(0, 10).replaceAll("-", "")}-${crypto.randomBytes(3).toString("hex").toUpperCase()}`,
@@ -450,10 +486,12 @@ async function placeOrder(req, res, next) {
             paymentPhone,
             items,
             subtotal,
+            discount,
+            promoCode: validatedPromoCode,
             shippingFee,
             fulfillmentType,
             shippingCounty: isShopPickup ? "" : county,
-            total: subtotal + shippingFee,
+            total: Math.max(0, subtotal - discount) + shippingFee,
             note,
             status: "received",
             paymentStatus: "pending",
@@ -519,6 +557,7 @@ module.exports = {
     getOrderById,
     submitMpesaConfirmation,
     markOrderReceived,
+    updateOrderStatus,
     updateOrderPaymentStatus,
     recordMpesaPush,
     applyMpesaCallback,

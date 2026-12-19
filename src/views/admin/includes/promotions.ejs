@@ -1,0 +1,84 @@
+<div class="panelIntro">
+    <div>
+        <p class="panelEyebrow">MARKETING</p>
+        <h2>Discounts and promo codes</h2>
+        <p class="panelDescription">Create percentage or fixed-value discounts for checkout.</p>
+    </div>
+</div>
+<section class="adminCard promotionManager">
+    <div class="categoryManagerToolbar">
+        <div><h3>Promo codes</h3><p>Add codes customers enter in the shopping bag or checkout.</p></div>
+        <button class="secondaryAction" id="addPromotion" type="button"><span aria-hidden="true">+</span> Add promo</button>
+    </div>
+    <div class="promotionEditor" id="promotionEditor"></div>
+    <p class="formFeedback" id="promotionFeedback" role="status"></p>
+    <button class="primaryAction" id="savePromotions" type="button">Save promo codes</button>
+</section>
+<script type="application/json" id="promotionData"><%- JSON.stringify(typeof promotions !== "undefined" ? promotions : []).replace(/</g, "\\u003c") %></script>
+<script>
+    (() => {
+        const editor = document.getElementById("promotionEditor");
+        const addButton = document.getElementById("addPromotion");
+        const saveButton = document.getElementById("savePromotions");
+        const feedback = document.getElementById("promotionFeedback");
+        let promotions = JSON.parse(document.getElementById("promotionData").textContent || "[]");
+        if (!promotions.length) promotions = [{ code: "", type: "percent", value: 10, active: true, expiresAt: "" }];
+
+        function render(){
+            editor.replaceChildren();
+            promotions.forEach((promo, index) => {
+                const row = document.createElement("div");
+                row.className = "promotionEditorRow";
+                row.innerHTML = `
+                    <label class="posField">Code<input class="formControl promotionCode" maxlength="20" placeholder="SAVE10"></label>
+                    <label class="posField">Type<select class="formControl promotionType"><option value="percent">Percentage</option><option value="fixed">Fixed amount</option></select></label>
+                    <label class="posField">Value<input class="formControl promotionValue" type="number" min="1" step="1"></label>
+                    <label class="posField">Expires <input class="formControl promotionExpiry" type="date"></label>
+                    <label class="posField">Active<select class="formControl promotionActive"><option value="true">Enabled</option><option value="false">Disabled</option></select></label>
+                    <button type="button" class="rowAction rowActionDanger promotionRemove">Remove</button>`;
+                row.querySelector(".promotionCode").value = promo.code || "";
+                row.querySelector(".promotionType").value = promo.type || "percent";
+                row.querySelector(".promotionValue").value = promo.value || "";
+                row.querySelector(".promotionExpiry").value = promo.expiresAt ? String(promo.expiresAt).slice(0, 10) : "";
+                row.querySelector(".promotionActive").value = promo.active === false ? "false" : "true";
+                row.querySelector(".promotionRemove").addEventListener("click", () => {
+                    promotions.splice(index, 1);
+                    render();
+                });
+                editor.append(row);
+            });
+        }
+
+        addButton.addEventListener("click", () => {
+            promotions.push({ code: "", type: "percent", value: 10, active: true, expiresAt: "" });
+            render();
+        });
+
+        saveButton.addEventListener("click", async () => {
+            promotions = [...editor.querySelectorAll(".promotionEditorRow")].map((row) => ({
+                code: row.querySelector(".promotionCode").value.trim().toUpperCase(),
+                type: row.querySelector(".promotionType").value,
+                value: Number(row.querySelector(".promotionValue").value),
+                expiresAt: row.querySelector(".promotionExpiry").value || null,
+                active: row.querySelector(".promotionActive").value === "true"
+            }));
+            saveButton.disabled = true;
+            feedback.textContent = "Saving promotions...";
+            try {
+                const response = await fetch("/pre/admin/promotions", {
+                    method: "PUT",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ promotions })
+                });
+                const result = await response.json();
+                if (!response.ok) throw new Error(result.error || "Could not save promotions.");
+                feedback.textContent = "Promo codes saved.";
+            } catch (error) {
+                feedback.textContent = error.message;
+            } finally {
+                saveButton.disabled = false;
+            }
+        });
+        render();
+    })();
+</script>

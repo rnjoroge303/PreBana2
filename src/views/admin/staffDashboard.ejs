@@ -27,6 +27,9 @@
                 <% if (operator.permissions.includes("products_view")) { %>
                     <a class="adminNavLink" href="#products" data-staff-panel="products"><span>Products</span></a>
                 <% } %>
+                <% if (operator.permissions.includes("categories_manage")) { %>
+                    <a class="adminNavLink" href="#categories" data-staff-panel="categories"><span>Categories</span></a>
+                <% } %>
                 <% if (operator.permissions.includes("customers_view")) { %>
                     <a class="adminNavLink" href="#customers" data-staff-panel="customers"><span>Customers</span><span class="newOrderBadge" id="staffNewOrderBadge" hidden>0</span></a>
                 <% } %>
@@ -63,7 +66,7 @@
                             <% } %>
                         </div>
                         <p class="formFeedback" id="staffProductFeedback" role="status" aria-live="polite"></p>
-                        <label class="smallSearch staffProductSearch"><span class="srOnly">Search products</span><input id="staffProductSearch" type="search" placeholder="Search products by name, ID, or category"></label>
+                        <label class="smallSearch staffProductSearch"><span class="srOnly">Search products</span><input id="staffProductSearch" type="search" placeholder="Search name, ID, category, sub-category, or description"></label>
                         <% if (operator.permissions.includes("products_add") || operator.permissions.includes("products_edit")) { %>
                             <form class="adminCard staffProductForm" id="staffProductForm" hidden enctype="multipart/form-data">
                                 <input type="hidden" name="productId">
@@ -127,6 +130,9 @@
                         </div>
                     </section>
                 <% } %>
+                <% if (operator.permissions.includes("categories_manage")) { %>
+                    <section class="staffPanel" id="staffCategoriesPanel" hidden><%- include("includes/categories") %></section>
+                <% } %>
                 <% if (!operator.permissions.length) { %>
                     <section class="adminCard staffNoPermissions"><h2>No workspace permissions assigned</h2><p>Ask an administrator to grant access to the tools you need.</p></section>
                 <% } %>
@@ -139,12 +145,14 @@
         <% if (operator.permissions.includes("reports")) { %>staffPanelTitles.reports = "Daily sales";<% } %>
         <% if (operator.permissions.includes("products_view")) { %>staffPanelTitles.products = "Products";<% } %>
         <% if (operator.permissions.includes("customers_view")) { %>staffPanelTitles.customers = "Customers";<% } %>
+        <% if (operator.permissions.includes("categories_manage")) { %>staffPanelTitles.categories = "Categories";<% } %>
         const staffLinks = document.querySelectorAll("[data-staff-panel]");
         const staffPanels = {
             pos: document.getElementById("staffPosPanel"),
             reports: document.getElementById("staffReportsPanel"),
             products: document.getElementById("staffProductsPanel"),
             customers: document.getElementById("staffCustomersPanel")
+            ,categories: document.getElementById("staffCategoriesPanel")
         };
         function showStaffPanel(){
             const requested = window.location.hash.slice(1);

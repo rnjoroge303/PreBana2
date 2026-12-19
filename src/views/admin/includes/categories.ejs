@@ -106,7 +106,8 @@
             saveButton.disabled = true;
             feedback.textContent = "Saving categories...";
             try {
-                const response = await fetch("/pre/admin/categories", {
+                const categoryUrl = window.location.pathname.startsWith("/pre/staff") ? "/pre/staff/categories" : "/pre/admin/categories";
+                const response = await fetch(categoryUrl, {
                     method: "PUT",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({ categories: payload })

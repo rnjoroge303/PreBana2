@@ -37,6 +37,20 @@
                 </div>
                 <a class="orderHistoryClose" href="/pre/store">Back to shopping</a>
             </div>
+            <section class="orderHistoryCard addressBook" aria-labelledby="addressBookTitle">
+                <h2 id="addressBookTitle">Saved addresses</h2>
+                <form id="addressForm" class="addressForm">
+                    <input type="hidden" name="id">
+                    <label>Address label<input name="label" maxlength="40" placeholder="Home or Office" required></label>
+                    <label>Full name<input name="name" maxlength="100" required></label>
+                    <label>Phone<input name="phone" maxlength="20" required></label>
+                    <label>County<input name="county" maxlength="60" required></label>
+                    <label>Address<textarea name="address" rows="3" maxlength="300" required></textarea></label>
+                    <button type="submit" id="saveAddress">Save address</button>
+                    <button type="button" id="cancelAddressEdit" hidden>Cancel edit</button>
+                </form>
+                <div id="addressList" class="addressList"></div>
+            </section>
             <p class="orderHistoryFeedback" id="ordersFeedback" role="status" aria-live="polite"></p>
             <div class="orderHistoryList" id="ordersList"></div>
         </section>
@@ -46,6 +60,70 @@
         const ordersList = document.getElementById("ordersList");
         const ordersFeedback = document.getElementById("ordersFeedback");
         let orders = JSON.parse(document.getElementById("ordersData").textContent);
+        const addressForm = document.getElementById("addressForm");
+        const addressList = document.getElementById("addressList");
+        const cancelAddressEdit = document.getElementById("cancelAddressEdit");
+
+        async function loadAddresses(){
+            try {
+                const response = await fetch("/pre/addresses", { cache: "no-store" });
+                const result = await response.json();
+                if (!response.ok) throw new Error(result.error || "Addresses could not be loaded.");
+                addressList.replaceChildren();
+                if (!result.addresses.length){
+                    addressList.textContent = "No saved addresses yet.";
+                    return;
+                }
+                result.addresses.forEach((entry) => {
+                    const card = document.createElement("article");
+                    card.className = "savedAddress";
+                    card.innerHTML = "<strong></strong><p></p><div><button type=\"button\" data-edit-address>Edit</button><button type=\"button\" data-delete-address>Delete</button></div>";
+                    card.querySelector("strong").textContent = entry.label;
+                    card.querySelector("p").textContent = `${entry.name} · ${entry.phone} · ${entry.address}, ${entry.county}`;
+                    card.querySelector("[data-edit-address]").addEventListener("click", () => {
+                        Object.entries(entry).forEach(([key, value]) => {
+                            if (addressForm.elements[key]) addressForm.elements[key].value = value;
+                        });
+                        cancelAddressEdit.hidden = false;
+                    });
+                    card.querySelector("[data-delete-address]").addEventListener("click", async () => {
+                        if (!window.confirm(`Delete ${entry.label}?`)) return;
+                        const deleteResponse = await fetch(`/pre/addresses/${encodeURIComponent(entry.id)}`, { method: "DELETE" });
+                        const deleteResult = await deleteResponse.json();
+                        if (deleteResponse.ok) loadAddresses();
+                        else window.alert(deleteResult.error || "Address could not be deleted.");
+                    });
+                    addressList.append(card);
+                });
+            } catch (error) {
+                addressList.textContent = error.message;
+            }
+        }
+
+        addressForm.addEventListener("submit", async (event) => {
+            event.preventDefault();
+            const values = Object.fromEntries(new FormData(addressForm).entries());
+            const id = values.id;
+            try {
+                const response = await fetch(id ? `/pre/addresses/${encodeURIComponent(id)}` : "/pre/addresses", {
+                    method: id ? "PUT" : "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(values)
+                });
+                const result = await response.json();
+                if (!response.ok) throw new Error(result.error || "Address could not be saved.");
+                addressForm.reset();
+                cancelAddressEdit.hidden = true;
+                loadAddresses();
+            } catch (error) {
+                window.alert(error.message);
+            }
+        });
+        cancelAddressEdit.addEventListener("click", () => {
+            addressForm.reset();
+            cancelAddressEdit.hidden = true;
+        });
+        loadAddresses();
 
         function formatOrderDate(value) {
             const date = new Date(value);
@@ -95,6 +173,19 @@
             appendOrderText(details, "Phone", order.customer?.phone);
             appendOrderText(details, "Email", order.customer?.email);
             appendOrderText(details, "Order status", order.status || "received");
+            const tracker = document.createElement("div");
+            tracker.className = "orderStatusTracker";
+            const statuses = ["received", "processing", "dispatched", "delivered"];
+            const statusLabels = { received: "Received", processing: "Processing", dispatched: "Dispatched", delivered: "Delivered" };
+            const currentIndex = statuses.indexOf(String(order.status || "received").toLowerCase());
+            statuses.forEach((step, index) => {
+                const item = document.createElement("div");
+                item.className = `orderStatusStep ${index <= currentIndex ? "isComplete" : ""}`;
+                item.innerHTML = "<span></span><strong></strong>";
+                item.querySelector("strong").textContent = statusLabels[step];
+                tracker.append(item);
+            });
+            card.append(tracker);
             if (order.paymentReference) {
                 appendOrderText(details, "M-Pesa receipt / code", order.paymentReference);
             }
@@ -161,6 +252,30 @@
                     }
                 });
                 card.append(stkForm);
+
+                const proofForm = document.createElement("form");
+                proofForm.className = "orderPaymentForm";
+                proofForm.innerHTML = '<label>Upload M-Pesa payment proof<input name="proof" type="file" accept="image/jpeg,image/png,image/webp" required></label><button type="submit">Upload proof</button>';
+                proofForm.addEventListener("submit", async (event) => {
+                    event.preventDefault();
+                    const button = proofForm.querySelector("button");
+                    button.disabled = true;
+                    try {
+                        const response = await fetch(`/pre/orders/${encodeURIComponent(order.id)}/payment-proof`, {
+                            method: "POST",
+                            body: new FormData(proofForm)
+                        });
+                        const result = await response.json();
+                        if (!response.ok) throw new Error(result.error || "Payment proof could not be uploaded.");
+                        button.textContent = "Proof uploaded";
+                        ordersFeedback.textContent = "Payment proof uploaded for staff verification.";
+                    } catch (requestError) {
+                        button.disabled = false;
+                        button.textContent = "Upload proof";
+                        ordersFeedback.textContent = requestError.message;
+                    }
+                });
+                card.append(proofForm);
 
                 const form = document.createElement("form");
                 const label = document.createElement("label");

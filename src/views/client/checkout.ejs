@@ -86,6 +86,10 @@
                         </section>
                     <% } %>
                     <div id="parcelDeliveryFields">
+                        <label for="savedAddress">Use saved address <span>Optional</span></label>
+                        <select id="savedAddress">
+                            <option value="">Choose a saved address</option>
+                        </select>
                         <label for="deliveryCounty">County</label>
                         <select id="deliveryCounty" name="county" required>
                             <option value="">Choose your county</option>
@@ -100,6 +104,14 @@
                     <label for="orderNote">Order note <span>Optional</span></label>
                     <textarea id="orderNote" name="note" rows="2" maxlength="500"
                         placeholder="Anything else we should know?"></textarea>
+                    <div class="promoCodeField">
+                        <label for="promoCode">Promo code <span>Optional</span></label>
+                        <div>
+                            <input id="promoCode" name="promoCode" maxlength="20" placeholder="Enter promo code">
+                            <button type="button" id="applyPromoCode">Apply</button>
+                        </div>
+                        <p id="promoFeedback" role="status" aria-live="polite"></p>
+                    </div>
                     <p class="checkoutError" id="checkoutError" role="alert" hidden></p>
                     <button class="placeOrderButton" id="placeOrderButton" type="submit">Place order &amp; pay with
                         M-Pesa <span aria-hidden="true">→</span></button>
@@ -119,6 +131,7 @@
                 <div class="checkoutItems" id="checkoutItems"></div>
                 <div class="checkoutTotals">
                     <div><span>Subtotal</span><strong id="orderSubtotal">KSh 0</strong></div>
+                    <div id="discountRow" hidden><span>Discount</span><strong id="orderDiscount">- KSh 0</strong></div>
                     <div><span>Delivery</span><strong id="orderShippingFee">Choose a county</strong></div>
                     <div class="checkoutGrandTotal"><span>Order total</span><strong id="orderTotal">KSh 0</strong></div>
                 </div>
@@ -191,6 +204,7 @@
         const viewReceiptLink = document.getElementById("viewReceiptLink");
         const mpesaModalMessage = document.getElementById("mpesaModalMessage");
         const mpesaOrderNumber = document.getElementById("mpesaOrderNumber");
+        const savedAddressSelect = document.getElementById("savedAddress");
         const customerPhoneInput = document.getElementById("customerPhone");
         const ownPaymentPhoneInput = document.getElementById("ownPaymentPhone");
         const ownPaymentPhoneField = document.getElementById("ownPaymentPhoneField");
@@ -202,6 +216,8 @@
         const orderShippingFee = document.getElementById("orderShippingFee");
         let currentOrderId = null;
         let cart = [];
+        let promoDiscount = 0;
+        let promoCodeApplied = "";
         let checkoutKey = window.sessionStorage.getItem("prebanaCheckoutKey");
         if (!checkoutKey){
             checkoutKey = (window.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`);
@@ -289,6 +305,31 @@
             orderShippingFee.textContent = deliveryCountyInput.value
                 ? formatPrice(fee)
                 : "Choose a county";
+            async function loadSavedAddresses(){
+                try {
+                    const response = await fetch("/pre/addresses", { cache: "no-store" });
+                    if (!response.ok) return;
+                    const result = await response.json();
+                    result.addresses.forEach((entry) => {
+                        const option = document.createElement("option");
+                        option.value = entry.id;
+                        option.textContent = `${entry.label} - ${entry.address}, ${entry.county}`;
+                        option.dataset.address = JSON.stringify(entry);
+                        savedAddressSelect.append(option);
+                    });
+                } catch {}
+            }
+            savedAddressSelect.addEventListener("change", () => {
+                const option = savedAddressSelect.selectedOptions[0];
+                if (!option?.dataset.address) return;
+                const entry = JSON.parse(option.dataset.address);
+                document.getElementById("customerName").value = entry.name || "";
+                document.getElementById("customerPhone").value = entry.phone || "";
+                deliveryCountyInput.value = entry.county || "";
+                document.getElementById("deliveryAddress").value = entry.address || "";
+                deliveryCountyInput.dispatchEvent(new Event("change"));
+            });
+            loadSavedAddresses();
             updateCart();
         });
 
@@ -350,7 +391,9 @@
             document.getElementById("orderSubtotal").textContent = formatPrice(subtotal);
             const shippingFee = currentShippingFee();
             orderShippingFee.textContent = deliveryCountyInput.value ? formatPrice(shippingFee) : "Choose a county";
-            document.getElementById("orderTotal").textContent = formatPrice(subtotal + shippingFee);
+            document.getElementById("discountRow").hidden = promoDiscount <= 0;
+            document.getElementById("orderDiscount").textContent = `- ${formatPrice(promoDiscount)}`;
+            document.getElementById("orderTotal").textContent = formatPrice(Math.max(0, subtotal - promoDiscount) + shippingFee);
             placeOrderButton.disabled = itemCount === 0;
             if (!itemCount) {
                 const empty = document.createElement("p");
@@ -381,6 +424,35 @@
             updateCart();
         }
 
+        document.getElementById("applyPromoCode").addEventListener("click", async () => {
+            const code = document.getElementById("promoCode").value.trim();
+            const feedback = document.getElementById("promoFeedback");
+            const subtotal = cart.reduce((sum, item) => {
+                const product = productById.get(item.productId);
+                return sum + (Number(product?.price) || 0) * item.quantity;
+            }, 0);
+            if (!code){ feedback.textContent = "Enter a promo code."; return; }
+            if (!subtotal){ feedback.textContent = "Add items before applying a promo code."; return; }
+            try {
+                const response = await fetch("/pre/promo/validate", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ code, subtotal })
+                });
+                const result = await response.json();
+                if (!response.ok) throw new Error(result.error || "Promo code could not be applied.");
+                promoDiscount = Number(result.discount) || 0;
+                promoCodeApplied = result.code;
+                feedback.textContent = `Applied ${result.code}: KSh ${promoDiscount.toLocaleString("en-KE")} off.`;
+                updateCart();
+            } catch (error) {
+                promoDiscount = 0;
+                promoCodeApplied = "";
+                feedback.textContent = error.message;
+                updateCart();
+            }
+        });
+
         checkoutForm.addEventListener("submit", async (event) => {
             event.preventDefault();
             checkoutError.hidden = true;
@@ -402,6 +474,7 @@
                         county: formData.get("county"),
                         fulfillmentType: formData.get("fulfillmentType"),
                         note: formData.get("note"),
+                        promoCode: promoCodeApplied,
                         checkoutKey,
                         items: cart
                     })

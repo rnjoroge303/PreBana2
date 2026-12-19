@@ -5,13 +5,13 @@
 <p class="catalogFeedback" id="catalogFeedback" role="status" aria-live="polite"></p>
 <div class="adminCard tableCard">
 	<div class="tableToolbar"><div><h3>All products</h3><p id="catalogCount"><%= products.length %> <%= products.length === 1 ? "product" : "products" %> in your catalog</p></div><span class="tableStatus"><span></span> Active catalog</span></div>
-	<div class="productSearchToolbar"><label class="smallSearch"><span class="srOnly">Search products</span><input id="catalogProductSearch" type="search" placeholder="Search products by name, ID, or category"></label></div>
+	<div class="productSearchToolbar"><label class="smallSearch"><span class="srOnly">Search products</span><input id="catalogProductSearch" type="search" placeholder="Search name, ID, category, sub-category, or description"></label></div>
 	<div class="tableScroll">
 		<table class="dataTable">
 			<thead><tr><th>Product</th><th>Category</th><th>Price</th><th>Stock</th><th>Status</th><th>Actions</th></tr></thead>
 			<tbody id="productTableBody">
 				<% products.forEach((product) => { %>
-					<tr data-product-row="<%= product.id %>"><td><span class="tableProduct"><span class="productThumb thumbGreen"><%= product.name.slice(0, 1).toUpperCase() %></span><span><strong><%= product.name %></strong><small><%= product.id %></small></span></span></td><td><%= product.category %></td><td>KSh <%= Number(product.price).toLocaleString("en-KE") %></td><td><%= product.stock %></td><td><span class="statusPill <%= product.stock <= 5 ? "statusLow" : "" %>"><%= product.stock <= 5 ? "Low stock" : "Active" %></span></td><td><div class="rowActions"><button class="rowAction" type="button" data-edit-product data-product="<%= JSON.stringify(product) %>" aria-label="Edit <%= product.name %>">Edit</button><button class="rowAction rowActionDanger" type="button" data-delete-product="<%= product.id %>" data-product-name="<%= product.name %>" aria-label="Delete <%= product.name %>">Delete</button></div></td></tr>
+					<tr data-product-row="<%= product.id %>" data-search="<%= [product.name, product.id, product.category, product.subcategory, product.description].filter(Boolean).join(' ').toLowerCase().replace(/"/g, '&quot;') %>"><td><span class="tableProduct"><span class="productThumb thumbGreen"><%= product.name.slice(0, 1).toUpperCase() %></span><span><strong><%= product.name %></strong><small><%= product.id %></small></span></span></td><td><%= product.category %></td><td>KSh <%= Number(product.price).toLocaleString("en-KE") %></td><td><%= product.stock %></td><td><span class="statusPill <%= product.stock <= 5 ? "statusLow" : "" %>"><%= product.stock <= 5 ? "Low stock" : "Active" %></span></td><td><div class="rowActions"><button class="rowAction" type="button" data-edit-product data-product="<%= JSON.stringify(product) %>" aria-label="Edit <%= product.name %>">Edit</button><button class="rowAction rowActionDanger" type="button" data-delete-product="<%= product.id %>" data-product-name="<%= product.name %>" aria-label="Delete <%= product.name %>">Delete</button></div></td></tr>
 				<% }); %>
 				<% if (!products.length) { %>
 					<tr id="emptyProductRow"><td colspan="6">No products yet. Add your first product to start the catalog.</td></tr>
@@ -31,7 +31,7 @@
 			const query = search.value.trim().toLowerCase();
 			let visible = 0;
 			rows.forEach((row) => {
-				row.hidden = !row.textContent.toLowerCase().includes(query);
+				row.hidden = !`${row.textContent} ${row.dataset.search || ""}`.toLowerCase().includes(query);
 				if (!row.hidden) visible += 1;
 			});
 			count.textContent = `${visible} ${visible === 1 ? "product" : "products"} shown`;

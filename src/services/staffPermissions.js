@@ -6,6 +6,7 @@ const STAFF_PERMISSION_OPTIONS = [
     { id: "products_view", label: "View product catalog" },
     { id: "products_add", label: "Add products" },
     { id: "products_edit", label: "Edit products" }
+    ,{ id: "categories_manage", label: "Create and manage categories" }
 ];
 const STAFF_PERMISSION_IDS = new Set(STAFF_PERMISSION_OPTIONS.map(({ id }) => id));
 const DEFAULT_STAFF_PERMISSIONS = ["pos"];
