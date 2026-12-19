@@ -2,39 +2,6 @@
     <div><p class="panelEyebrow">CATALOG</p><h2 id="productFormTitle">Add a product</h2><p class="panelDescription" id="productFormDescription">Create a new item for your PreBana collection.</p></div>
     <a class="secondaryAction" href="#products" data-panel-link="products">View catalog</a>
 </div>
-<script>
-    (() => {
-        const button = document.getElementById("saveCategories");
-        const input = document.getElementById("categoryConfig");
-        const feedback = document.getElementById("categoryFeedback");
-        if (!button) return;
-        button.addEventListener("click", async () => {
-            try {
-                const categories = JSON.parse(input.value);
-                button.disabled = true;
-                const response = await fetch("/pre/admin/categories", {
-                    method: "PUT",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ categories })
-                });
-                const result = await response.json();
-                if (!response.ok) throw new Error(result.error || "Could not save categories.");
-                feedback.textContent = "Categories saved. Refresh the page to update product forms.";
-            } catch (error) {
-                feedback.textContent = error.message;
-            } finally {
-                button.disabled = false;
-            }
-        });
-    })();
-</script>
-<section class="adminCard" id="categoryManager">
-    <div class="formSectionHeading"><span class="formStep">C</span><div><h3>Categories and sub-categories</h3><p>Create the options available in product forms and the store.</p></div></div>
-    <textarea class="formControl formTextarea" id="categoryConfig" rows="8" placeholder='[{"id":"skincare","name":"Skin care","subcategories":["Face","Body"]}]'><%- JSON.stringify(typeof categories !== "undefined" ? categories : [], null, 2).replace(/</g, "\\u003c") %></textarea>
-    <p class="storageNote">Use JSON. Each category needs a name and may include subcategories.</p>
-    <p class="formFeedback" id="categoryFeedback" role="status"></p>
-    <button class="secondaryAction" id="saveCategories" type="button">Save categories</button>
-</section>
 <div class="formLayout">
     <form class="adminCard productForm" id="adminProductForm" enctype="multipart/form-data" novalidate>
         <div class="formSectionHeading"><span class="formStep">01</span><div><h3>Product details</h3><p>Give shoppers the details they need.</p></div></div>

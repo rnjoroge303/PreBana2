@@ -2423,3 +2423,56 @@ a {
     color: var(--admin-muted);
     font-size: 0.58rem;
 }
+
+.categoryManager {
+    max-width: 920px;
+}
+
+.categoryManagerToolbar,
+.categoryEditorHeader,
+.categorySubheading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+}
+
+.categoryManagerToolbar {
+    margin-bottom: 18px;
+}
+
+.categoryManagerToolbar h3,
+.categoryEditorHeader .fieldLabel {
+    margin: 0;
+}
+
+.categoryManagerToolbar p,
+.categorySubheading small {
+    color: var(--admin-muted);
+}
+
+.categoryEditor {
+    display: grid;
+    gap: 14px;
+}
+
+.categoryEditorCard {
+    border: 1px solid var(--admin-border);
+    border-radius: 14px;
+    padding: 18px;
+    background: #fff;
+}
+
+.categoryEditorHeader {
+    align-items: end;
+    margin-bottom: 14px;
+}
+
+.categoryEditorHeader .fieldLabel {
+    flex: 1;
+}
+
+.categorySubheading {
+    justify-content: flex-start;
+    margin-bottom: 8px;
+}

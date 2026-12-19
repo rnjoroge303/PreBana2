@@ -1,0 +1,127 @@
+<div class="panelIntro">
+    <div>
+        <p class="panelEyebrow">CATALOG SETTINGS</p>
+        <h2>Categories and sub-categories</h2>
+        <p class="panelDescription">Create the menu options customers and staff will see.</p>
+    </div>
+</div>
+<section class="adminCard categoryManager" id="categoryManager">
+    <div class="categoryManagerToolbar">
+        <div>
+            <h3>Store categories</h3>
+            <p>Each category can contain several sub-categories.</p>
+        </div>
+        <button class="secondaryAction" id="addCategory" type="button"><span aria-hidden="true">+</span> Add category</button>
+    </div>
+    <div class="categoryEditor" id="categoryEditor"></div>
+    <p class="formFeedback" id="categoryFeedback" role="status" aria-live="polite"></p>
+    <div class="formActions">
+        <button class="primaryAction" id="saveCategories" type="button">Save categories</button>
+    </div>
+</section>
+<script type="application/json" id="categoryData"><%- JSON.stringify(typeof categories !== "undefined" ? categories : []).replace(/</g, "\\u003c") %></script>
+<script>
+    (() => {
+        const editor = document.getElementById("categoryEditor");
+        const feedback = document.getElementById("categoryFeedback");
+        const saveButton = document.getElementById("saveCategories");
+        const addButton = document.getElementById("addCategory");
+        const initialCategories = JSON.parse(document.getElementById("categoryData").textContent || "[]");
+        let categories = initialCategories.length ? initialCategories.map((category) => ({
+            id: category.id,
+            name: category.name,
+            subcategories: Array.isArray(category.subcategories) ? category.subcategories : []
+        })) : [{ id: "", name: "", subcategories: [] }];
+
+        function makeId(name){
+            return String(name || "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 50);
+        }
+
+        function render(){
+            editor.replaceChildren();
+            categories.forEach((category, categoryIndex) => {
+                const card = document.createElement("section");
+                card.className = "categoryEditorCard";
+
+                const header = document.createElement("div");
+                header.className = "categoryEditorHeader";
+                const nameLabel = document.createElement("label");
+                nameLabel.className = "fieldLabel";
+                nameLabel.textContent = "Category name";
+                const nameInput = document.createElement("input");
+                nameInput.className = "formControl";
+                nameInput.value = category.name;
+                nameInput.maxLength = 60;
+                nameInput.placeholder = "e.g. Skin care";
+                nameInput.addEventListener("input", () => {
+                    category.name = nameInput.value;
+                    if (!category.id || category.id.startsWith("category-")) category.id = makeId(nameInput.value);
+                });
+                nameLabel.append(nameInput);
+
+                const removeButton = document.createElement("button");
+                removeButton.type = "button";
+                removeButton.className = "rowAction rowActionDanger";
+                removeButton.textContent = "Remove";
+                removeButton.addEventListener("click", () => {
+                    categories.splice(categoryIndex, 1);
+                    if (!categories.length) categories = [{ id: "", name: "", subcategories: [] }];
+                    render();
+                });
+                header.append(nameLabel, removeButton);
+
+                const subheading = document.createElement("div");
+                subheading.className = "categorySubheading";
+                subheading.innerHTML = "<strong>Sub-categories</strong><small>One option per line</small>";
+                const subInput = document.createElement("textarea");
+                subInput.className = "formControl formTextarea";
+                subInput.rows = 4;
+                subInput.value = category.subcategories.join("\n");
+                subInput.placeholder = "Face\nBody\nHair";
+                subInput.addEventListener("input", () => {
+                    category.subcategories = subInput.value.split("\n").map((value) => value.trim()).filter(Boolean);
+                });
+
+                card.append(header, subheading, subInput);
+                editor.append(card);
+            });
+        }
+
+        addButton.addEventListener("click", () => {
+            categories.push({ id: "", name: "", subcategories: [] });
+            render();
+            editor.lastElementChild?.querySelector("input")?.focus();
+        });
+
+        saveButton.addEventListener("click", async () => {
+            const payload = categories.map((category) => ({
+                id: category.id || makeId(category.name),
+                name: category.name.trim(),
+                subcategories: [...new Set(category.subcategories.map((value) => value.trim()).filter(Boolean))]
+            })).filter((category) => category.name);
+            if (!payload.length){
+                feedback.textContent = "Enter at least one category name.";
+                return;
+            }
+            saveButton.disabled = true;
+            feedback.textContent = "Saving categories...";
+            try {
+                const response = await fetch("/pre/admin/categories", {
+                    method: "PUT",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ categories: payload })
+                });
+                const result = await response.json();
+                if (!response.ok) throw new Error(result.error || "Could not save categories.");
+                feedback.textContent = "Categories saved. Product forms and the store are now updated.";
+                window.setTimeout(() => window.location.reload(), 500);
+            } catch (error) {
+                feedback.textContent = error.message;
+            } finally {
+                saveButton.disabled = false;
+            }
+        });
+
+        render();
+    })();
+</script>

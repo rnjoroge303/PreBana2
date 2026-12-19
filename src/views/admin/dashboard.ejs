@@ -31,6 +31,10 @@
 					<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"></path></svg>
 					<span>Add product</span>
 				</a>
+				<a class="adminNavLink" href="#categories" data-panel-link="categories">
+					<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h6v6H4zM14 5h6v6h-6zM4 15h6v4H4zM14 15h6v4h-6z"></path></svg>
+					<span>Categories</span>
+				</a>
 				<a class="adminNavLink" href="#accounts" data-panel-link="accounts">
 					<svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"></circle><path d="M3 20a6 6 0 0 1 12 0M16 5.5a3 3 0 0 1 0 5.8M18 14a5 5 0 0 1 3 4.6"></path></svg>
 					<span>Customers</span>
@@ -108,6 +112,9 @@
 				<section class="adminPanel" id="product" data-panel-view="product" aria-labelledby="viewTitle" hidden>
 					<%- include("includes/product") %>
 				</section>
+				<section class="adminPanel" id="categories" data-panel-view="categories" aria-labelledby="viewTitle" hidden>
+					<%- include("includes/categories") %>
+				</section>
 				<section class="adminPanel" id="accounts" data-panel-view="accounts" aria-labelledby="viewTitle" hidden>
 					<%- include("includes/acc") %>
 				</section>
@@ -169,6 +176,7 @@
 			dashboard: "Dashboard overview",
 			products: "Product catalog",
 			product: "Add a product",
+			categories: "Categories",
 			accounts: "Customer accounts",
 			orders: "All orders",
 			shipping: "County shipping",
