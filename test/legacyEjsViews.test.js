@@ -66,8 +66,9 @@ test("storefront hero keeps product copy visible and shows the full product imag
     const heroRule = styles.match(/\.hero\{[^}]*\}/)?.[0] || "";
     const heroImageRule = styles.match(/\.heroVisual > img\{[^}]*\}/)?.[0] || "";
 
-    assert.match(heroRule, /min-height:\s*330px/);
-    assert.doesNotMatch(heroRule, /max-height/);
+    assert.match(heroRule, /max-width:\s*1224px/);
+    assert.match(heroRule, /height:\s*350px/);
+    assert.match(heroRule, /max-height:\s*350px/);
     assert.match(styles, /\.hero h1\{[^}]*-webkit-line-clamp:\s*2/s);
     assert.match(styles, /\.heroDescription\{[^}]*-webkit-line-clamp:\s*2/s);
     assert.match(heroImageRule, /object-fit:\s*contain/);

@@ -501,11 +501,16 @@ a{
 }
 .hero{
     display: grid;
-    min-height: 330px;
+    width: 100%;
+    max-width: 1224px;
+    height: 350px;
+    min-height: 350px;
+    max-height: 350px;
+    margin: 0 auto;
     grid-template-columns: minmax(0, 0.92fr) minmax(380px, 1.08fr);
     overflow: hidden;
     border: 1px solid var(--line);
-    border-radius: 0;
+    border-radius: 16px;
     background: #fff;
 }
 .heroCopy{
@@ -514,7 +519,7 @@ a{
     flex-direction: column;
     align-items: flex-start;
     justify-content: center;
-    padding: 32px clamp(28px, 5vw, 72px);
+    padding: 20px clamp(28px, 5vw, 72px);
     background: #fff;
 }
 .eyebrow{
@@ -536,7 +541,7 @@ a{
     overflow: hidden;
     color: var(--ink);
     font-family: "Playfair Display", serif;
-    font-size: clamp(2rem, 2.7vw, 3rem);
+    font-size: clamp(2rem, 2.5vw, 2.8rem);
     font-weight: 500;
     line-height: 1.04;
     letter-spacing: -0.04em;
@@ -944,6 +949,10 @@ a{
         padding: 17px 12px 0;
     }
     .hero{
+        max-width: 100%;
+        height: auto;
+        min-height: 0;
+        max-height: none;
         grid-template-columns: 1fr;
     }
     .heroCopy{
