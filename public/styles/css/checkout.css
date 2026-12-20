@@ -809,6 +809,30 @@
     text-align: left;
 }
 
+.guestOrderFollowup {
+    margin-top: 12px;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: var(--rose-pale);
+    color: var(--ink-soft);
+    font-size: 0.75rem;
+    line-height: 1.6;
+    text-align: left;
+}
+
+.guestOrderFollowup a {
+    display: inline-block;
+    margin-top: 6px;
+    color: var(--rose);
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.guestOrderFollowup a:hover {
+    text-decoration: underline;
+}
+
 .checkoutModalLater {
     display: inline-block;
     margin-top: 16px;

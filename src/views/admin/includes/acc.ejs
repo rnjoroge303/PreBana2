@@ -2,7 +2,7 @@
 	<div>
 		<p class="panelEyebrow">RELATIONSHIPS</p>
 		<h2>Customers</h2>
-		<p class="panelDescription">Track customer orders and complete payment confirmation.</p>
+		<p class="panelDescription">Track customer orders, confirm payments, and send receipt links by WhatsApp.</p>
 	</div>
 	<span class="secondaryAction staticAction" id="customerCount">
 		<%= customers.length %> customers
@@ -96,6 +96,7 @@
 								<% } else { %>
 									<button type="button" class="rowAction" disabled>Awaiting customer payment</button>
 								<% } %>
+								<button type="button" class="rowAction whatsapp-receipt" data-whatsapp-receipt data-order-id="<%= order.id %>" data-customer-name="<%= order.customer.name || 'Customer' %>" data-customer-phone="<%= order.customer.phone || '' %>" title="Opens WhatsApp with a receipt PDF link. Press Send to send it." <%= order.paymentStatus === "paid" ? "" : "disabled" %>>Send receipt on WhatsApp</button>
 								<% if (order.paymentStatus === "awaiting_verification") { %>
 									<button type="button" class="rowAction rowActionDanger payment-not-found" data-order-id="<%= order.id %>">Payment not found</button>
 								<% } %>
@@ -185,6 +186,10 @@
 					confirmButton.disabled = true;
 					confirmButton.textContent = "Paid";
 				}
+				const whatsappButton = row.querySelector("[data-whatsapp-receipt]");
+				if (whatsappButton && order.paymentStatus === "paid") {
+					whatsappButton.disabled = false;
+				}
 			});
 		} catch {
 			paymentStatusRefreshFeedback.textContent = "Payment statuses could not be refreshed. Please reload this page.";
@@ -268,6 +273,8 @@
 					paymentNotFoundButton.disabled = true;
 					paymentNotFoundButton.textContent = "Paid";
 				}
+				const whatsappButton = button.closest("tr").querySelector("[data-whatsapp-receipt]");
+				if (whatsappButton) whatsappButton.disabled = false;
 			} catch (error) {
 				button.disabled = false;
 				button.textContent = "Confirm payment";
@@ -296,6 +303,27 @@
 				button.disabled = false;
 				button.textContent = "Payment not found";
 			}
+		});
+	});
+
+	document.querySelectorAll("[data-whatsapp-receipt]").forEach((button) => {
+		button.addEventListener("click", () => {
+			const digits = String(button.dataset.customerPhone || "").replace(/\D/g, "");
+			const phone = digits.startsWith("0") && digits.length === 10
+				? `254${digits.slice(1)}`
+				: digits.length === 9 && /^[17]/.test(digits)
+					? `254${digits}`
+					: digits;
+			if (!/^254[17]\d{8}$/.test(phone)) {
+				window.alert("Enter a valid Kenyan customer phone number before using WhatsApp.");
+				return;
+			}
+			const orderId = button.dataset.orderId;
+			const name = button.dataset.customerName || "Customer";
+			const receiptUrl = `${window.location.origin}/pre/orders/${encodeURIComponent(orderId)}/receipt.pdf`;
+			const signupUrl = `${window.location.origin}/pre/client/signup?next=%2Fpre%2Forders`;
+			const message = `Hi ${name}, your payment is confirmed. Your PreBana receipt for order ${orderId} is ready: ${receiptUrl}\n\nCreate an account with the same phone or email to track your order: ${signupUrl}`;
+			window.open(`https://wa.me/${phone}?text=${encodeURIComponent(message)}`, "_blank", "noopener,noreferrer");
 		});
 	});
 

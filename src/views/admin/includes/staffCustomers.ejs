@@ -5,7 +5,7 @@
         <p class="panelDescription">Recent customer details and order activity.</p>
     </div>
     <div class="adminCard tableCard" style="margin-top:16px">
-        <div class="tableToolbar"><div><h3>Online orders</h3><p>Process and print customer orders</p></div></div>
+        <div class="tableToolbar"><div><h3>Online orders</h3><p>Confirm payments, then send receipt links by WhatsApp</p></div></div>
         <div class="tableScroll">
             <table class="dataTable">
                 <thead><tr><th>Order</th><th>Customer</th><th>Payment</th><th>Status</th><th>Total</th><th>Actions</th></tr></thead>
@@ -35,6 +35,7 @@
                                     <% } else { %>
                                         <button type="button" class="rowAction" disabled>Paid</button>
                                     <% } %>
+                                    <button type="button" class="rowAction" data-staff-whatsapp-receipt data-order-id="<%= order.id %>" data-customer-name="<%= order.customer?.name || 'Customer' %>" data-customer-phone="<%= order.customer?.phone || '' %>" title="Opens WhatsApp with a receipt PDF link. Press Send to send it." <%= order.paymentStatus === "paid" ? "" : "disabled" %>>Send receipt on WhatsApp</button>
                                     <select class="formControl staffOrderStatus" data-staff-status="<%= order.id %>" aria-label="Order status">
                                         <option value="received" <%= order.status === "received" ? "selected" : "" %>>Received</option>
                                         <option value="processing" <%= order.status === "processing" ? "selected" : "" %>>Processing</option>
@@ -99,6 +100,8 @@
                         button.textContent = "Paid";
                         const row = button.closest("tr");
                         row.querySelector("td:nth-child(3)").textContent = "Paid";
+                        const whatsappButton = row.querySelector("[data-staff-whatsapp-receipt]");
+                        if (whatsappButton) whatsappButton.disabled = false;
                     } catch (error) {
                         window.alert(error.message);
                         button.disabled = false;
@@ -125,6 +128,26 @@
                         button.disabled = false;
                         button.textContent = "Payment not found";
                     }
+                });
+            });
+            document.querySelectorAll("[data-staff-whatsapp-receipt]").forEach((button) => {
+                button.addEventListener("click", () => {
+                    const digits = String(button.dataset.customerPhone || "").replace(/\D/g, "");
+                    const phone = digits.startsWith("0") && digits.length === 10
+                        ? `254${digits.slice(1)}`
+                        : digits.length === 9 && /^[17]/.test(digits)
+                            ? `254${digits}`
+                            : digits;
+                    if (!/^254[17]\d{8}$/.test(phone)) {
+                        window.alert("Enter a valid Kenyan customer phone number before using WhatsApp.");
+                        return;
+                    }
+                    const orderId = button.dataset.orderId;
+                    const name = button.dataset.customerName || "Customer";
+                    const receiptUrl = `${window.location.origin}/pre/orders/${encodeURIComponent(orderId)}/receipt.pdf`;
+                    const signupUrl = `${window.location.origin}/pre/client/signup?next=%2Fpre%2Forders`;
+                    const message = `Hi ${name}, your payment is confirmed. Your PreBana receipt for order ${orderId} is ready: ${receiptUrl}\n\nCreate an account with the same phone or email to track your order: ${signupUrl}`;
+                    window.open(`https://wa.me/${phone}?text=${encodeURIComponent(message)}`, "_blank", "noopener,noreferrer");
                 });
             });
             document.querySelectorAll("[data-staff-received]").forEach((button) => {

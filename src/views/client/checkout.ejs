@@ -161,6 +161,12 @@
                 </details>
                 <p class="paymentNote">Staff or admin will verify that the M-Pesa payment was received before confirming your order.</p>
                 <% if (!(typeof isAuthenticated !== "undefined" && isAuthenticated)) { %>
+                    <div class="guestOrderFollowup" id="guestVerificationFollowup" hidden>
+                        <p id="guestVerificationWhatsappMessage"></p>
+                        <a href="/pre/client/signup?next=%2Fpre%2Forders">Create an account to track this order</a>
+                    </div>
+                <% } %>
+                <% if (!(typeof isAuthenticated !== "undefined" && isAuthenticated)) { %>
                     <button class="checkoutCancelButton" id="cancelGuestOrderButton" type="button">Cancel this unpaid order</button>
                 <% } %>
                 <% if (typeof isAuthenticated !== "undefined" && isAuthenticated) { %>
@@ -178,6 +184,12 @@
                 <h2 id="orderReceivedTitle">Your order is being processed</h2>
                 <p id="orderReceivedMessage">Your payment has been confirmed by M-Pesa.</p>
                 <p class="orderReference">Order <strong id="successOrderId"></strong></p>
+                <% if (!(typeof isAuthenticated !== "undefined" && isAuthenticated)) { %>
+                    <div class="guestOrderFollowup" id="guestSuccessFollowup" hidden>
+                        <p id="guestSuccessWhatsappMessage"></p>
+                        <a href="/pre/client/signup?next=%2Fpre%2Forders">Create an account to track this order</a>
+                    </div>
+                <% } %>
                 <a class="heroCta" id="viewReceiptLink" href="/pre/orders">View receipt <span
                         aria-hidden="true">→</span></a>
             </div>
@@ -193,6 +205,7 @@
         const catalog = JSON.parse(document.getElementById("catalogData").textContent);
         const shippingRates = JSON.parse(document.getElementById("shippingData").textContent);
         const mpesaSettings = JSON.parse(document.getElementById("mpesaSettingsData").textContent);
+        const isAuthenticated = <%= JSON.stringify(typeof isAuthenticated !== "undefined" && isAuthenticated) %>;
         const productById = new Map(catalog.map((product) => [product.id, product]));
         const cartStorageKey = "prebanaCart";
         const checkoutForm = document.getElementById("checkoutForm");
@@ -213,6 +226,7 @@
         const mpesaOrderNumber = document.getElementById("mpesaOrderNumber");
         const savedAddressSelect = document.getElementById("savedAddress");
         const customerPhoneInput = document.getElementById("customerPhone");
+        const customerEmailInput = document.getElementById("customerEmail");
         const ownPaymentPhoneInput = document.getElementById("ownPaymentPhone");
         const ownPaymentPhoneField = document.getElementById("ownPaymentPhoneField");
         const deliveryPhonePreview = document.getElementById("deliveryPhonePreview");
@@ -222,6 +236,15 @@
         const shopPickupInput = document.getElementById("shopPickup");
         const orderShippingFee = document.getElementById("orderShippingFee");
         let currentOrderId = null;
+        function showGuestOrderFollowup(containerId, messageId) {
+            const container = document.getElementById(containerId);
+            const message = document.getElementById(messageId);
+            if (!container || !message) return;
+            const phone = customerPhoneInput.value.trim();
+            const email = customerEmailInput.value.trim();
+            message.textContent = `After staff confirms your payment, we'll send a receipt link to WhatsApp at ${phone}. Create an account with the same phone number or email (${email}) to track this order.`;
+            container.hidden = false;
+        }
         let cart = [];
         let promoDiscount = 0;
         let promoCodeApplied = "";
@@ -564,9 +587,12 @@
                     document.getElementById("orderReceivedMessage").textContent = result.paymentReference
                         ? `Payment confirmed by M-Pesa. Receipt: ${result.paymentReference}.`
                         : "Your payment has been confirmed by M-Pesa.";
-                    window.setTimeout(() => {
-                        window.location.href = "/pre/orders";
-                    }, 2500);
+                    showGuestOrderFollowup("guestSuccessFollowup", "guestSuccessWhatsappMessage");
+                    if (isAuthenticated) {
+                        window.setTimeout(() => {
+                            window.location.href = "/pre/orders";
+                        }, 2500);
+                    }
                     return;
                 }
                 if (["failed", "cancelled", "review_required"].includes(result.paymentStatus)) {
@@ -603,6 +629,7 @@
                 }
                 if (result.order.paymentStatus !== "paid") {
                     mpesaModalMessage.textContent = "Code submitted. Your order is awaiting payment confirmation by staff or admin.";
+                    showGuestOrderFollowup("guestVerificationFollowup", "guestVerificationWhatsappMessage");
                     mpesaError.textContent = "";
                     mpesaError.hidden = true;
                     confirmMpesaButton.disabled = false;
@@ -613,9 +640,12 @@
                 mpesaModal.hidden = true;
                 orderReceivedModal.hidden = false;
                 document.getElementById("orderReceivedMessage").textContent = `Payment confirmed. M-Pesa receipt: ${result.order.paymentReference}.`;
-                window.setTimeout(() => {
-                    window.location.href = viewReceiptLink.href;
-                }, 2500);
+                showGuestOrderFollowup("guestSuccessFollowup", "guestSuccessWhatsappMessage");
+                if (isAuthenticated) {
+                    window.setTimeout(() => {
+                        window.location.href = viewReceiptLink.href;
+                    }, 2500);
+                }
             } catch (error) {
                 mpesaError.textContent = error.message;
                 mpesaError.hidden = false;
