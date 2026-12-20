@@ -240,6 +240,22 @@
         }
         document.getElementById("heroPrevious").addEventListener("click", () => { heroIndex -= 1; renderHero(); });
         document.getElementById("heroNext").addEventListener("click", () => { heroIndex += 1; renderHero(); });
+        const hero = document.querySelector(".hero");
+        const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+        if (heroProducts.length > 1) {
+            window.setInterval(() => {
+                if (
+                    document.hidden
+                    || prefersReducedMotion.matches
+                    || hero.matches(":hover")
+                    || hero.contains(document.activeElement)
+                ) {
+                    return;
+                }
+                heroIndex += 1;
+                renderHero();
+            }, 5000);
+        }
         document.getElementById("heroCta").addEventListener("click", () => {
             const productId = document.getElementById("heroCta").dataset.productId;
             if (!productId) return;
@@ -390,6 +406,7 @@
             });
         });
 
+        const autoplayGalleries = [];
         document.querySelectorAll(".productGallery[data-gallery-images]").forEach((gallery) => {
             let images;
             try {
@@ -410,6 +427,7 @@
                 image.alt = images[activeImage].alt || image.alt;
                 imageCount.textContent = `${activeImage + 1} / ${images.length}`;
             };
+            autoplayGalleries.push({ gallery, showImage });
 
             gallery.querySelectorAll("[data-gallery-step]").forEach((button) => {
                 button.addEventListener("click", () => {
@@ -432,6 +450,27 @@
                 }
             }, { passive: true });
         });
+        if (autoplayGalleries.length) {
+            window.setInterval(() => {
+                if (document.hidden || prefersReducedMotion.matches) return;
+                autoplayGalleries.forEach(({ gallery, showImage }) => {
+                    const categorySection = gallery.closest(".category-section");
+                    const bounds = gallery.getBoundingClientRect();
+                    if (
+                        categorySection?.hidden
+                        || gallery.matches(":hover")
+                        || gallery.contains(document.activeElement)
+                        || bounds.bottom <= 0
+                        || bounds.top >= window.innerHeight
+                        || bounds.right <= 0
+                        || bounds.left >= window.innerWidth
+                    ) {
+                        return;
+                    }
+                    showImage(1);
+                });
+            }, 5000);
+        }
 
         document.querySelectorAll(".wishlist").forEach((button) => {
             const productId = button.closest("[data-product-id]")?.dataset.productId;
