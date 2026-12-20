@@ -31,12 +31,22 @@
             <nav class="cgs" aria-label="Product categories">
                 <button class="cg" type="button" data-category="all" aria-pressed="true">All products</button>
                 <% (typeof categories !== "undefined" ? categories : []).forEach((category) => { %>
-                    <div class="categoryNavGroup">
-                        <button class="cg" type="button" data-category="<%= category.id %>" aria-pressed="false"><span><%= category.name %></span><% if (category.subcategories?.length) { %><small><%= category.subcategories.length %></small><% } %></button>
-                        <% (category.subcategories || []).forEach((subcategory) => { %>
-                            <button class="subcg" type="button" data-subcategory="<%= subcategory %>" aria-pressed="false"><%= subcategory %></button>
-                        <% }); %>
-                    </div>
+                    <% if (category.subcategories?.length) { %>
+                        <details class="categoryNavGroup">
+                            <summary class="cg categorySummary" data-category="<%= category.id %>" aria-label="<%= category.name %> category">
+                                <span><%= category.name %></span>
+                                <span class="categoryChevron" aria-hidden="true">⌄</span>
+                            </summary>
+                            <div class="subcategoryMenu">
+                                <button class="subcg" type="button" data-category="<%= category.id %>" data-subcategory="">All <%= category.name %></button>
+                                <% category.subcategories.forEach((subcategory) => { %>
+                                    <button class="subcg" type="button" data-category="<%= category.id %>" data-subcategory="<%= subcategory %>"><%= subcategory %></button>
+                                <% }); %>
+                            </div>
+                        </details>
+                    <% } else { %>
+                        <button class="cg" type="button" data-category="<%= category.id %>" aria-pressed="false"><span><%= category.name %></span></button>
+                    <% } %>
                 <% }); %>
             </nav>
             <div class="sidebarNote">
@@ -112,24 +122,26 @@
             <main class="storefront">
                 <section class="hero" aria-labelledby="heroTitle">
                     <div class="heroCopy">
-                        <p class="eyebrow"><span class="eyebrowLine"></span> YOUR EVERYDAY, ELEVATED</p>
+                        <p class="eyebrow" id="heroEyebrow"><span class="eyebrowLine"></span> FEATURED THIS WEEK</p>
                         <h1 id="heroTitle">A softer kind<br>of <em>self-care.</em></h1>
-                        <p class="heroDescription">Thoughtful beauty essentials for the little rituals that make a day
-                            feel like yours.</p>
-                        <a class="heroCta" href="#collection">Explore the collection
+                        <p class="heroDescription" id="heroDescription">Thoughtful beauty essentials for your everyday ritual.</p>
+                        <div class="heroProductMeta">
+                            <strong id="heroProductName"></strong>
+                            <span id="heroProductPrice"></span>
+                        </div>
+                        <a class="heroCta" id="heroCta" href="#collection">Shop this selection
                             <svg aria-hidden="true" viewBox="0 0 24 24">
                                 <path d="M5 12h14m-6-6 6 6-6 6"></path>
                             </svg>
                         </a>
-                        <div class="heroFootnote"><span class="heroFootnoteDot"></span> Made for real life, and all the
-                            moments in it.</div>
                     </div>
                     <div class="heroVisual">
-                        <img src="https://images.unsplash.com/photo-1608248543803-ba4f8c70ae0b?auto=format&amp;fit=crop&amp;w=1400&amp;q=85"
-                            alt="A curated collection of skincare essentials" fetchpriority="high">
-                        <div class="heroImageTag"><span>THE PREBANA EDIT</span><strong>Find your feel-good.</strong>
+                        <img id="heroProductImage" src="" alt="" fetchpriority="high">
+                        <span class="heroImageIndex" id="heroImageIndex" aria-hidden="true">01</span>
+                        <div class="heroControls" aria-label="Featured products">
+                            <button type="button" id="heroPrevious" aria-label="Previous featured product">‹</button>
+                            <button type="button" id="heroNext" aria-label="Next featured product">›</button>
                         </div>
-                        <span class="heroImageIndex" aria-hidden="true">01 / 07</span>
                     </div>
                 </section>
                 <section class="collection" id="collection" aria-labelledby="collectionTitle">
@@ -164,6 +176,7 @@
         </div>
     </div>
     <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+    <script type="application/json" id="heroData"><%- JSON.stringify(typeof heroProducts !== "undefined" ? heroProducts : []).replace(/</g, '\\u003c') %></script>
     <script>
         const searchInput = document.getElementById("searchProducts");
         const categoryFilter = document.getElementById("filterCategory");
@@ -178,6 +191,7 @@
         const toast = document.getElementById("toast");
         const isAuthenticated = <%= JSON.stringify(isAuthenticated) %>;
         const cartStorageKey = "prebanaCart";
+        const heroProducts = JSON.parse(document.getElementById("heroData").textContent || "[]");
         let cartItems = [];
         let toastTimer;
         let selectedSubcategory = "";
@@ -196,6 +210,45 @@
         }
 
         updateCartCount();
+
+        let heroIndex = 0;
+        function renderHero(){
+            if (!heroProducts.length) return;
+            heroIndex = (heroIndex + heroProducts.length) % heroProducts.length;
+            const product = heroProducts[heroIndex];
+            const firstImage = Array.isArray(product.images) && product.images.length
+                ? (typeof product.images[0] === "string" ? product.images[0] : product.images[0].url)
+                : "";
+            const title = document.getElementById("heroTitle");
+            title.textContent = product.name;
+            document.getElementById("heroDescription").textContent = product.description || "Thoughtfully selected for your everyday routine.";
+            document.getElementById("heroProductName").textContent = product.name;
+            document.getElementById("heroProductPrice").textContent = `KSh ${Number(product.price || 0).toLocaleString("en-KE")}`;
+            document.getElementById("heroCta").href = `#collection`;
+            document.getElementById("heroCta").dataset.productId = product.id;
+            document.getElementById("heroEyebrow").innerHTML = `<span class="eyebrowLine"></span>${product.featured || product.category === "featured" ? "FEATURED THIS WEEK" : "NEWLY ADDED"}`;
+            const image = document.getElementById("heroProductImage");
+            if (firstImage){
+                image.src = firstImage;
+                image.hidden = false;
+            } else {
+                image.removeAttribute("src");
+                image.hidden = true;
+            }
+            image.alt = product.name;
+            document.getElementById("heroImageIndex").textContent = `${String(heroIndex + 1).padStart(2, "0")} / ${String(heroProducts.length).padStart(2, "0")}`;
+        }
+        document.getElementById("heroPrevious").addEventListener("click", () => { heroIndex -= 1; renderHero(); });
+        document.getElementById("heroNext").addEventListener("click", () => { heroIndex += 1; renderHero(); });
+        document.getElementById("heroCta").addEventListener("click", () => {
+            const productId = document.getElementById("heroCta").dataset.productId;
+            if (!productId) return;
+            window.setTimeout(() => {
+                const card = document.querySelector(`.product[data-product-id="${CSS.escape(productId)}"]`);
+                card?.scrollIntoView({ behavior: "smooth", block: "center" });
+            }, 100);
+        });
+        renderHero();
 
         function filterProducts() {
             const query = searchInput.value.trim().toLowerCase();
@@ -296,7 +349,16 @@
                 selectedSubcategory = button.dataset.subcategory;
                 const parentCategory = button.closest(".categoryNavGroup")?.querySelector(".cg[data-category]");
                 if (parentCategory) categoryFilter.value = parentCategory.dataset.category;
+                const details = button.closest("details");
+                if (details) details.open = false;
                 filterProducts();
+            });
+        });
+        document.querySelectorAll(".categoryNavGroup").forEach((group) => {
+            group.querySelector(".categorySummary")?.addEventListener("click", () => {
+                document.querySelectorAll(".categoryNavGroup").forEach((other) => {
+                    if (other !== group) other.open = false;
+                });
             });
         });
 

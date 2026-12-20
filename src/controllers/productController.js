@@ -369,9 +369,19 @@ async function showStore(req, res, next){
     try{
         const products = (await readProducts()).filter((product) => Number(product.stock) > 0);
         const categories = await categoryStore.readCategories();
+        const featured = products.filter((product) =>
+            product.featured === true
+            || product.onOffer === true
+            || String(product.category).toLowerCase() === "featured"
+            || (Array.isArray(product.subcategories) && product.subcategories.some((item) =>
+                /offer|sale|featured|new arrival/i.test(String(item))
+            ))
+        );
+        const heroProducts = (featured.length ? featured : products).slice(0, 5);
         res.render("home", {
             products,
             categories,
+            heroProducts,
             isAuthenticated: Boolean(verifyRequestUser(req, "client"))
         });
     } catch(error){
