@@ -16,9 +16,15 @@ const activityLogger = require('../middleware/activityLogger');
 const mpesaConfigController = require('../controllers/mpesaConfigController');
 const categoryStore = require('../models/categoryStore');
 const commerceStore = require('../models/commerceStore');
-const { requireMpesaSettingsOwner, requirePermission, requireRole, requireSuperAdmin } = require('../middleware/auth');
+const { requireMpesaSettingsOwner, requirePermission, requireRole, requireSuperAdmin, verifyRequestUser } = require('../middleware/auth');
 const { adminRouter: adminSubRoutes, staffRouter: staffSubRoutes } = require('./subRoutes');
 const router = express.Router()
+
+function attachOptionalClient(req, res, next){
+    req.authUser = verifyRequestUser(req, "client") || null;
+    res.locals.authUser = req.authUser;
+    return next();
+}
 
 router.get('/admin/login', authController.showAdminLogin);
 router.post('/admin/login', authController.loginAdmin);
@@ -31,15 +37,15 @@ router.get('/client/signup', authController.showClientSignup);
 router.post('/client/signup', authController.signupClient);
 router.post('/logout', authController.logout);
 
-router.get('/checkout', requireRole('client'), checkoutController.showCheckout);
-router.post('/checkout', requireRole('client'), checkoutController.placeOrder);
-router.get('/shipping-rates', requireRole('client'), shippingController.listShippingRates);
-router.post('/orders/:id/mpesa', requireRole('client'), paymentController.initiateOrderPayment);
-router.get('/orders/:id/payment-status', requireRole('client'), paymentController.getOrderPaymentStatus);
-router.get('/orders/:id/receipt', requireRole('client'), async (req, res, next) => {
+router.get('/checkout', attachOptionalClient, checkoutController.showCheckout);
+router.post('/checkout', attachOptionalClient, checkoutController.placeOrder);
+router.get('/shipping-rates', attachOptionalClient, shippingController.listShippingRates);
+router.post('/orders/:id/mpesa', attachOptionalClient, paymentController.initiateOrderPayment);
+router.get('/orders/:id/payment-status', attachOptionalClient, paymentController.getOrderPaymentStatus);
+router.get('/orders/:id/receipt', attachOptionalClient, async (req, res, next) => {
     try {
         const order = await checkoutController.getOrderById(req.params.id);
-        if (!order || order.customer?.userId !== req.authUser.id) {
+        if (!order || (req.authUser && order.customer?.userId !== req.authUser.id) || (!req.authUser && order.customer?.userId)) {
             return res.status(404).send('Order not found.');
         }
         if (order.paymentStatus !== 'paid') {
@@ -50,10 +56,10 @@ router.get('/orders/:id/receipt', requireRole('client'), async (req, res, next) 
         return next(error);
     }
 });
-router.get('/orders/:id/receipt.pdf', requireRole('client'), async (req, res, next) => {
+router.get('/orders/:id/receipt.pdf', attachOptionalClient, async (req, res, next) => {
     try {
         const order = await checkoutController.getOrderById(req.params.id);
-        if (!order || order.customer?.userId !== req.authUser.id) {
+        if (!order || (req.authUser && order.customer?.userId !== req.authUser.id) || (!req.authUser && order.customer?.userId)) {
             return res.status(404).send('Order not found.');
         }
         if (order.paymentStatus !== 'paid') {
@@ -105,11 +111,11 @@ const paymentProofUpload = multer({
         ? callback(null, true)
         : callback(new Error("Payment proof must be a JPEG, PNG, or WebP image."))
 });
-router.post('/orders/:id/payment-proof', requireRole('client'), paymentProofUpload.single("proof"), async (req, res, next) => {
+router.post('/orders/:id/payment-proof', attachOptionalClient, paymentProofUpload.single("proof"), async (req, res, next) => {
     try {
         if (!req.file) return res.status(400).json({ error: "Choose a payment proof image." });
         const order = await checkoutController.getOrderById(req.params.id);
-        if (!order || order.customer?.userId !== req.authUser.id) return res.status(404).json({ error: "Order not found." });
+        if (!order || (req.authUser && order.customer?.userId !== req.authUser.id) || (!req.authUser && order.customer?.userId)) return res.status(404).json({ error: "Order not found." });
         const proof = {
             id: crypto.randomUUID(),
             name: req.file.originalname.slice(0, 150),
@@ -129,11 +135,11 @@ router.post('/orders/:id/payment-proof', requireRole('client'), paymentProofUplo
         return res.status(error.message?.includes("JPEG") ? 400 : 500).json({ error: error.message || "Payment proof could not be uploaded." });
     }
 });
-router.post('/orders/:id/mpesa-confirmation', requireRole('client'), async (req, res, next) => {
+router.post('/orders/:id/mpesa-confirmation', attachOptionalClient, async (req, res, next) => {
     try {
         const order = await checkoutController.submitMpesaConfirmation(
             req.params.id,
-            req.authUser.id,
+            req.authUser?.id || null,
             req.body?.paymentReference
         );
         return res.json({ success: true, order });
@@ -169,7 +175,7 @@ router.get('/contact', (req, res) => res.render('storePage', {
     pageHeading: 'Talk to PreBana',
     pageContent: 'For orders, deliveries, and payment support, contact the store through the details displayed at the shop.'
 }));
-router.post('/promo/validate', requireRole('client'), async (req, res, next) => {
+router.post('/promo/validate', attachOptionalClient, async (req, res, next) => {
     try {
         const subtotal = Number(req.body?.subtotal);
         if (!Number.isFinite(subtotal) || subtotal <= 0) return res.status(400).json({ error: 'Enter a valid order amount.' });

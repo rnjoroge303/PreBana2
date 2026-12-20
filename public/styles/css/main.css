@@ -501,7 +501,8 @@ a{
 }
 .hero{
     display: grid;
-    min-height: 430px;
+    min-height: 330px;
+    max-height: 330px;
     grid-template-columns: minmax(0, 0.92fr) minmax(380px, 1.08fr);
     overflow: hidden;
     border: 1px solid var(--line);
@@ -513,7 +514,7 @@ a{
     flex-direction: column;
     align-items: flex-start;
     justify-content: center;
-    padding: 48px clamp(28px, 5vw, 72px);
+    padding: 32px clamp(28px, 5vw, 72px);
     background: #fff;
 }
 .eyebrow{
@@ -534,7 +535,7 @@ a{
     margin-top: 16px;
     color: var(--ink);
     font-family: "Playfair Display", serif;
-    font-size: clamp(2.8rem, 4.2vw, 4.8rem);
+    font-size: clamp(2.2rem, 3.2vw, 3.6rem);
     font-weight: 500;
     line-height: 0.98;
     letter-spacing: -0.04em;
@@ -545,7 +546,7 @@ a{
 }
 .heroDescription{
     max-width: 380px;
-    margin-top: 15px;
+    margin-top: 10px;
     color: var(--ink-soft);
     font-size: 0.93rem;
     line-height: 1.7;
@@ -555,7 +556,7 @@ a{
     min-height: 45px;
     align-items: center;
     gap: 12px;
-    margin-top: 21px;
+    margin-top: 14px;
     padding: 0 17px;
     border-radius: 6px;
     background: var(--leaf);
@@ -582,7 +583,7 @@ a{
     display: flex;
     align-items: baseline;
     gap: 12px;
-    margin-top: 18px;
+    margin-top: 10px;
 }
 .heroProductMeta strong {
     font-family: "Playfair Display", serif;
@@ -610,7 +611,7 @@ a{
 }
 .heroVisual{
     position: relative;
-    min-height: 430px;
+    min-height: 330px;
     overflow: hidden;
     background: #f2ecee;
 }
@@ -618,7 +619,7 @@ a{
     display: block;
     width: 100%;
     height: 100%;
-    min-height: 430px;
+    min-height: 330px;
     object-fit: cover;
     object-position: center;
 }
@@ -865,7 +866,8 @@ a{
         z-index: 30;
         top: calc(100% + 6px);
         left: 0;
-        width: 210px;
+        width: 250px;
+        max-height: min(420px, calc(100vh - 150px));
         margin: 0;
         border: 1px solid var(--line);
         border-radius: 8px;
@@ -1278,6 +1280,7 @@ a{
 
 /* Hot Pink storefront theme */
 .categoryNavGroup {
+    position: relative;
     display: grid;
     gap: 3px;
 }
@@ -1304,11 +1307,21 @@ a{
     color: var(--rose);
 }
 .subcategoryMenu {
+    position: absolute;
+    z-index: 40;
+    top: 0;
+    left: calc(100% + 10px);
     display: grid;
+    width: 280px;
+    max-height: 430px;
     gap: 2px;
-    margin: 2px 7px 6px 18px;
-    padding: 4px 0 4px 8px;
-    border-left: 1px solid var(--line);
+    overflow-y: auto;
+    margin: 0;
+    padding: 8px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: #fff;
+    box-shadow: 0 14px 38px rgb(36 37 42 / 14%);
 }
 .categoryNavGroup .cg {
     display: flex;

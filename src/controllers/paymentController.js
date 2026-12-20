@@ -9,7 +9,7 @@ function accountReference(orderId) {
 
 async function initiateOrderPayment(req, res) {
     const order = await checkoutController.getOrderById(req.params.id);
-    if (!order || order.customer?.userId !== req.authUser.id) {
+    if (!order || (req.authUser && order.customer?.userId !== req.authUser.id) || (!req.authUser && order.customer?.userId)) {
         return res.status(404).json({ error: "Order not found." });
     }
     if (order.paymentStatus === "paid" || (order.paymentResultCode === 0 && order.mpesa?.receipt)) {
@@ -33,7 +33,7 @@ async function initiateOrderPayment(req, res) {
             return res.status(502).json({ error: response.ResponseDescription || "M-Pesa did not accept the payment request." });
         }
 
-        await checkoutController.recordMpesaPush(order.id, req.authUser.id, phoneNumber, response);
+        await checkoutController.recordMpesaPush(order.id, req.authUser?.id || null, phoneNumber, response);
         return res.status(202).json({
             success: true,
             orderId: order.id,
@@ -51,7 +51,7 @@ async function initiateOrderPayment(req, res) {
 async function getOrderPaymentStatus(req, res) {
     res.set("Cache-Control", "no-store");
     const order = await checkoutController.getOrderById(req.params.id);
-    if (!order || order.customer?.userId !== req.authUser.id) {
+    if (!order || (req.authUser && order.customer?.userId !== req.authUser.id) || (!req.authUser && order.customer?.userId)) {
         return res.status(404).json({ error: "Order not found." });
     }
     return res.json({

@@ -188,7 +188,7 @@ test("storefront offers public browsing and shows account actions based on sign-
     assert.match(guestHtml, /href="\/pre\/client\/login"/);
     assert.doesNotMatch(guestHtml, /href="\/pre\/orders"/);
     assert.match(guestHtml, /const isAuthenticated = false;/);
-    assert.match(guestHtml, /\/pre\/client\/login\?next=%2Fpre%2Fcheckout/);
+    assert.match(guestHtml, /window\.location\.href = "\/pre\/checkout"/);
     assert.match(customerHtml, /href="\/pre\/orders"/);
     assert.match(customerHtml, /const isAuthenticated = true;/);
 });

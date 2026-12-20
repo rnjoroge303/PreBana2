@@ -20,6 +20,17 @@ function normalizeEmail(value){
     return String(value || "").trim().toLowerCase();
 }
 
+function normalizePhone(value){
+    const digits = String(value || "").replace(/\D/g, "");
+    if (digits.startsWith("0") && digits.length >= 10){
+        return `254${digits.slice(1)}`;
+    }
+    if (digits.startsWith("254")){
+        return digits;
+    }
+    return digits;
+}
+
 function isValidEmail(email){
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
@@ -42,6 +53,7 @@ async function getUsersCollection(){
             const db = await getDb();
             const collection = db.collection("users");
             await collection.createIndex({ email: 1 }, { unique: true });
+            await collection.createIndex({ phone: 1 }, { unique: true, sparse: true });
             await collection.createIndex(
                 { role: 1, isSuperAdmin: 1 },
                 {
@@ -108,13 +120,14 @@ async function readUsers(){
     return users.map((user) => ({
         id: String(user._id),
         email: normalizeEmail(user.email),
+        phone: normalizePhone(user.phone),
         role: normalizeRole(user.role),
         isSuperAdmin: user.isSuperAdmin === true
             || normalizeEmail(user.email) === normalizeEmail(process.env.ADMIN_EMAIL),
         passwordHash: user.passwordHash,
         createdAt: new Date(user.createdAt || Date.now()).toISOString(),
         permissions: user.role === "staff" ? parseStaffPermissions(user.permissions) : []
-    })).filter((user) => user.id && user.email && user.role && user.passwordHash);
+    })).filter((user) => user.id && (user.email || user.phone) && user.role && user.passwordHash);
 }
 
 async function getStaffPermissions(userId){
@@ -131,7 +144,8 @@ async function createDatabaseUser(user){
     try{
         await collection.insertOne({
             _id: user.id,
-            email: user.email,
+            ...(user.email ? { email: user.email } : {}),
+            ...(user.phone ? { phone: user.phone } : {}),
             role: user.role,
             passwordHash: user.passwordHash,
             createdAt: new Date(user.createdAt),
@@ -177,25 +191,33 @@ function renderSignup(role, res, error = null, status = 200, next = null){
 }
 
 async function login(req, res, role){
-    const email = normalizeEmail(req.body.email);
+    const identifier = String(req.body.identifier || req.body.email || "").trim();
+    const email = normalizeEmail(identifier);
+    const phone = normalizePhone(identifier);
     const password = String(req.body.password || "");
     const users = await readUsers();
     const roles = role === "admin" ? ["admin", "staff"] : [role];
-    const user = users.find((entry) => entry.email === email && roles.includes(entry.role));
+    const user = users.find((entry) =>
+        roles.includes(entry.role)
+        && ((isValidEmail(email) && entry.email === email) || (phone && entry.phone === phone))
+    );
 
     if (!user || !await bcrypt.compare(password, user.passwordHash)){
-        return renderLogin(role, res, "Email or password is incorrect.", 401);
+        return renderLogin(role, res, "Email/phone or password is incorrect.", 401);
     }
 
     issueAuthCookie(res, user);
+    const checkoutController = require("./checkoutController");
+    await checkoutController.linkGuestOrdersToUser(user).catch(() => 0);
     await recordStaffSignIn(user);
     return res.redirect(getPostAuthPath(user.role, req.body.next));
 }
 
-async function createUserAccount(email, password, role, permissions = []){
+async function createUserAccount(email, password, role, permissions = [], phone = ""){
     const user = {
         id: crypto.randomUUID(),
         email,
+        phone: normalizePhone(phone),
         role,
         passwordHash: await bcrypt.hash(password, bcryptRounds),
         createdAt: new Date().toISOString(),
@@ -404,12 +426,23 @@ async function deleteStaffAccount(req, res, next){
 
 async function signup(req, res, role){
     const email = normalizeEmail(req.body.email);
+    const phone = normalizePhone(req.body.phone);
     const password = String(req.body.password || "");
     const confirmPassword = String(req.body.confirmPassword || "");
     const next = getPostAuthPath(role, req.body.next);
     const renderPage = (message, status = 400) => renderSignup(role, res, message, status, next);
 
-    if (!isValidEmail(email)){
+    if (role === "client"){
+        if (!isValidEmail(email) && !phone){
+            return renderPage("Enter an email address or phone number.");
+        }
+        if (email && !isValidEmail(email)){
+            return renderPage("Enter a valid email address.");
+        }
+        if (phone && !/^254[17]\d{8}$/.test(phone)){
+            return renderPage("Enter a valid Kenyan phone number.");
+        }
+    } else if (!isValidEmail(email)){
         return renderPage("Enter a valid email address.");
     }
     if (Buffer.byteLength(password, "utf8") < 8){
@@ -422,11 +455,15 @@ async function signup(req, res, role){
         return renderPage("The passwords do not match.");
     }
 
-    const result = await createUserAccount(email, password, role);
+    const result = await createUserAccount(email, password, role, [], phone);
     if (result.duplicate){
         return renderPage("An account with that email already exists.", 409);
     }
     issueAuthCookie(res, result.user);
+    if (role === "client"){
+        const checkoutController = require("./checkoutController");
+        await checkoutController.linkGuestOrdersToUser(result.user).catch(() => 0);
+    }
     return res.redirect(next);
 }
 

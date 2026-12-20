@@ -502,9 +502,7 @@
 
         cartButton.addEventListener("click", () => {
             if (cartItems.length) {
-                window.location.href = isAuthenticated
-                    ? "/pre/checkout"
-                    : "/pre/client/login?next=%2Fpre%2Fcheckout";
+                window.location.href = "/pre/checkout";
                 return;
             }
             showToast("Your bag is empty for now.");

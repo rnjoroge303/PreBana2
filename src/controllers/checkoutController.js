@@ -99,6 +99,31 @@ async function listCustomerOrders(userId) {
         .sort((left, right) => String(right.createdAt).localeCompare(String(left.createdAt)));
 }
 
+async function linkGuestOrdersToUser(user){
+    if (!user?.id) return 0;
+    const email = String(user.email || "").trim().toLowerCase();
+    let phone = String(user.phone || "").replace(/\D/g, "");
+    if (phone.startsWith("0")) phone = `254${phone.slice(1)}`;
+    if (!email && !phone) return 0;
+    const orders = await readOrders();
+    let linked = 0;
+    for (const order of orders){
+        if (order.customer?.userId) continue;
+        const orderEmail = String(order.customer?.email || "").trim().toLowerCase();
+        let orderPhone = String(order.customer?.phone || "").replace(/\D/g, "");
+        if (orderPhone.startsWith("0")) orderPhone = `254${orderPhone.slice(1)}`;
+        if ((email && orderEmail === email) || (phone && orderPhone === phone)){
+            await orderStore.updateOrder(order.id, (entry) => {
+                entry.customer = { ...(entry.customer || {}), userId: user.id };
+                entry.guestOrderLinkedAt = new Date().toISOString();
+                return entry;
+            });
+            linked += 1;
+        }
+    }
+    return linked;
+}
+
 async function submitMpesaConfirmation(orderId, userId, paymentReference) {
     const reference = String(paymentReference || "").trim().toUpperCase();
     if (!/^[A-Z0-9]{6,20}$/.test(reference)) {
@@ -106,7 +131,7 @@ async function submitMpesaConfirmation(orderId, userId, paymentReference) {
     }
 
     const snapshot = await getOrderById(orderId);
-    if (!snapshot || snapshot.customer?.userId !== userId) {
+    if (!snapshot || (userId && snapshot.customer?.userId !== userId) || (!userId && snapshot.customer?.userId)) {
         throw new Error("Order not found.");
     }
     if (snapshot.paymentStatus === "paid") {
@@ -118,7 +143,7 @@ async function submitMpesaConfirmation(orderId, userId, paymentReference) {
         && Math.round(Number(snapshot.mpesa?.amount)) === Math.round(Number(snapshot.total));
     const stockError = automaticMatch ? await ensureOrderStockDeducted(snapshot) : null;
     const order = await orderStore.updateOrder(orderId, (entry) => {
-        if (entry.customer?.userId !== userId) {
+        if ((userId && entry.customer?.userId !== userId) || (!userId && entry.customer?.userId)) {
             return null;
         }
         if (entry.paymentStatus === "paid") {
@@ -397,7 +422,8 @@ async function showCheckout(req, res, next) {
         const products = await productController.readProducts();
         res.render("checkout", {
             products,
-            customerEmail: req.authUser.email,
+            customerEmail: req.authUser?.email || "",
+            isAuthenticated: Boolean(req.authUser),
             counties: shippingStore.COUNTIES,
             shippingRates: await shippingStore.readRates(),
             mpesaSettings: await mpesaConfigStore.getPublicSettings()
@@ -410,6 +436,7 @@ async function showCheckout(req, res, next) {
 async function placeOrder(req, res, next) {
     try {
         const customerName = String(req.body.customerName || "").trim();
+        const email = String(req.body.email || req.authUser?.email || "").trim().toLowerCase();
         const phone = String(req.body.phone || "").trim();
         const paymentPhone = String(req.body.paymentPhone || phone).trim();
         const fulfillmentType = String(req.body.fulfillmentType || "parcel_delivery").trim();
@@ -424,6 +451,9 @@ async function placeOrder(req, res, next) {
 
         if (!customerName || customerName.length > 100) {
             return res.status(400).json({ error: "Enter your name (up to 100 characters)." });
+        }
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){
+            return res.status(400).json({ error: "Enter a valid email address for order updates." });
         }
         if (!/^\+?[0-9][0-9\s()-]{6,19}$/.test(phone)) {
             return res.status(400).json({ error: "Enter a valid phone number." });
@@ -448,7 +478,10 @@ async function placeOrder(req, res, next) {
         if (checkoutKey){
             const existingOrders = await orderStore.readOrders();
             const existing = existingOrders.find((order) =>
-                order.checkoutKey === checkoutKey && order.customer?.userId === req.authUser.id
+                order.checkoutKey === checkoutKey
+                && (req.authUser
+                    ? order.customer?.userId === req.authUser.id
+                    : order.customer?.email === email)
             );
             if (existing){
                 return res.status(200).json({ orderId: existing.id, total: existing.total, duplicate: true });
@@ -476,9 +509,9 @@ async function placeOrder(req, res, next) {
         const order = {
             id: `PB-${new Date().toISOString().slice(0, 10).replaceAll("-", "")}-${crypto.randomBytes(3).toString("hex").toUpperCase()}`,
             customer: {
-                userId: req.authUser.id,
+                userId: req.authUser?.id || null,
                 name: customerName,
-                email: req.authUser.email,
+                email,
                 phone,
                 address: isShopPickup ? "" : address,
                 county: isShopPickup ? "" : county
@@ -552,6 +585,7 @@ async function listCustomers() {
 module.exports = {
     listCustomers,
     listCustomerOrders,
+    linkGuestOrdersToUser,
     placeOrder,
     readOrders,
     getOrderById,

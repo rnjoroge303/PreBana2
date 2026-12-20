@@ -28,8 +28,8 @@
                 <% if (error) { %><p class="authError" role="alert"><%= error %></p><% } %>
                 <form class="authForm" action="/pre/client/login" method="post">
                     <input type="hidden" name="next" value="<%= next || '' %>">
-                    <label for="email">Email address</label>
-                    <input id="email" name="email" type="email" autocomplete="email" required placeholder="you@example.com">
+                    <label for="identifier">Email address or phone number</label>
+                    <input id="identifier" name="identifier" autocomplete="username" required placeholder="you@example.com or 0712345678">
                     <label for="password">Password</label>
                     <input id="password" name="password" type="password" autocomplete="current-password" required placeholder="Enter your password">
                     <button class="authSubmit" type="submit">Sign in <span aria-hidden="true">→</span></button>

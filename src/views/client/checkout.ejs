@@ -44,7 +44,7 @@
                     <input id="customerName" name="customerName" autocomplete="name" maxlength="100" required
                         placeholder="Name for delivery">
                     <label for="customerEmail">Email address</label>
-                    <input id="customerEmail" type="email" value="<%= customerEmail %>" readonly>
+                    <input id="customerEmail" name="email" type="email" value="<%= typeof customerEmail !== "undefined" ? customerEmail : "" %>" <%= typeof isAuthenticated !== "undefined" && isAuthenticated ? "readonly" : "required" %> autocomplete="email" placeholder="you@example.com">
                     <label for="customerPhone">Phone number</label>
                     <input id="customerPhone" name="phone" type="tel" autocomplete="tel" maxlength="20" required
                         placeholder="e.g. +254 712 345 678">
@@ -468,6 +468,7 @@
                     },
                     body: JSON.stringify({
                         customerName: formData.get("customerName"),
+                        email: formData.get("email"),
                         phone: formData.get("phone"),
                         paymentPhone: selectedPaymentPhone(),
                         address: formData.get("address"),
