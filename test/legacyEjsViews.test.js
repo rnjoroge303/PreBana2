@@ -18,6 +18,8 @@ test("checkout offers shop pickup and conditional parcel delivery fields", async
     assert.match(html, /name="fulfillmentType" value="parcel_delivery"/);
     assert.match(html, /id="parcelDeliveryFields"/);
     assert.match(html, /setFulfillmentMethod/);
+    assert.match(html, /id="cancelGuestOrderButton"/);
+    assert.doesNotMatch(html, /class="checkoutModalLater" href="\/pre\/orders"/);
 });
 
 test("404 page provides previous-page and parent-route actions", async () => {
@@ -136,6 +138,38 @@ test("admin orders allow individual and bulk deletion of paid and unpaid orders"
     assert.match(html, /No refund will be issued/);
     assert.match(html, /Available after payment is confirmed/);
     assert.match(html, /data-order-row/);
+});
+
+test("admin and staff order panels offer payment verification outcomes for submitted codes", async () => {
+    const adminHtml = await ejs.renderFile(path.join(viewsDirectory, "admin", "includes", "acc.ejs"), {
+        customers: [],
+        orders: [{
+            id: "CODE-ORDER",
+            paymentStatus: "awaiting_verification",
+            paymentReference: "QGH7X2ABC1",
+            customer: { userId: null, email: "guest@example.com", name: "Guest", phone: "0712345678" },
+            createdAt: "2026-12-09T10:00:00.000Z",
+            total: 250,
+            items: []
+        }]
+    });
+    const staffHtml = await ejs.renderFile(path.join(viewsDirectory, "admin", "includes", "staffCustomers.ejs"), {
+        customers: [],
+        onlineOrders: [{
+            id: "CODE-ORDER",
+            paymentStatus: "awaiting_verification",
+            paymentReference: "QGH7X2ABC1",
+            customer: { name: "Guest", phone: "0712345678" },
+            createdAt: "2026-12-09T10:00:00.000Z",
+            total: 250,
+            items: []
+        }],
+        operator: { permissions: ["customers_view"] }
+    });
+
+    assert.match(adminHtml, /class="rowAction rowActionDanger payment-not-found" data-order-id="CODE-ORDER">Payment not found/);
+    assert.match(staffHtml, /data-staff-payment-not-found="CODE-ORDER">Payment not found/);
+    assert.match(staffHtml, /M-Pesa code: QGH7X2ABC1/);
 });
 
 test("POS presents receipt links as visible receipt buttons", async () => {

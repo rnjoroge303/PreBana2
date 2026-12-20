@@ -104,6 +104,23 @@ router.delete('/orders/:id', requireRole('client'), async (req, res, next) => {
         return next(error);
     }
 });
+router.delete('/orders/:id/guest', attachOptionalClient, async (req, res, next) => {
+    try {
+        if (req.authUser) {
+            return res.status(403).json({ error: "Sign in to manage this order." });
+        }
+        const order = await checkoutController.cancelGuestOrder(req.params.id, req.body?.checkoutKey);
+        return res.json({ success: true, orderId: order.id });
+    } catch (error) {
+        if (error.message === "Order not found or cannot be deleted.") {
+            return res.status(404).json({ error: "Order not found or it can no longer be cancelled." });
+        }
+        if (error.message === "Order not found or cannot be cancelled.") {
+            return res.status(404).json({ error: error.message });
+        }
+        return next(error);
+    }
+});
 const paymentProofUpload = multer({
     storage: multer.memoryStorage(),
     limits: { fileSize: 3 * 1024 * 1024, files: 1 },
@@ -245,6 +262,30 @@ router.post('/staff/orders/:id/payment', requireRole('staff'), requirePermission
         return res.json({ success: true, order });
     } catch (error) {
         if (error.message === 'Order not found.') return res.status(404).json({ error: 'Order not found.' });
+        return next(error);
+    }
+});
+router.post('/staff/orders/:id/payment-not-found', requireRole('staff'), requirePermission('customers_view'), async (req, res, next) => {
+    try {
+        const order = await checkoutController.markOrderPaymentNotFound(req.params.id, req.authUser);
+        await activityLogStore.recordActivity({
+            actorId: req.authUser.id,
+            actorEmail: req.authUser.email,
+            action: "action",
+            method: "POST",
+            path: `/pre/staff/orders/${req.params.id}/payment-not-found`,
+            statusCode: 200,
+            summary: `Could not find payment for order ${order.id}`,
+            detail: `Submitted M-Pesa code ${order.paymentReference} was not found.`
+        }).catch((error) => {
+            console.error("[Payment verification] Could not record staff activity.", {
+                errorName: error instanceof Error ? error.name : "UnknownError"
+            });
+        });
+        return res.json({ success: true, order });
+    } catch (error) {
+        if (error.message === 'Order not found.') return res.status(404).json({ error: error.message });
+        if (error.message.includes('no submitted M-Pesa code')) return res.status(409).json({ error: error.message });
         return next(error);
     }
 });
@@ -583,6 +624,30 @@ router.post('/admin/orders/:id/payment', requireRole('admin'), async (req, res, 
         if (error.message === 'Order not found.') {
             return res.status(404).json({ error: 'Order not found.' });
         }
+        return next(error);
+    }
+});
+router.post('/admin/orders/:id/payment-not-found', requireRole('admin'), async (req, res, next) => {
+    try {
+        const order = await checkoutController.markOrderPaymentNotFound(req.params.id, req.authUser);
+        await activityLogStore.recordActivity({
+            actorId: req.authUser.id,
+            actorEmail: req.authUser.email,
+            action: "action",
+            method: "POST",
+            path: `/pre/admin/orders/${req.params.id}/payment-not-found`,
+            statusCode: 200,
+            summary: `Could not find payment for order ${order.id}`,
+            detail: `Submitted M-Pesa code ${order.paymentReference} was not found.`
+        }).catch((error) => {
+            console.error("[Payment verification] Could not record admin activity.", {
+                errorName: error instanceof Error ? error.name : "UnknownError"
+            });
+        });
+        return res.json({ success: true, order });
+    } catch (error) {
+        if (error.message === 'Order not found.') return res.status(404).json({ error: error.message });
+        if (error.message.includes('no submitted M-Pesa code')) return res.status(409).json({ error: error.message });
         return next(error);
     }
 });

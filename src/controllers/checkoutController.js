@@ -176,6 +176,34 @@ async function submitMpesaConfirmation(orderId, userId, paymentReference) {
     return order;
 }
 
+async function markOrderPaymentNotFound(orderId, updatedBy) {
+    const snapshot = await getOrderById(orderId);
+    if (!snapshot) {
+        throw new Error("Order not found.");
+    }
+    if (snapshot.paymentStatus !== "awaiting_verification" || !snapshot.paymentReference) {
+        throw new Error("This order has no submitted M-Pesa code awaiting verification.");
+    }
+    const order = await orderStore.updateOrder(orderId, (entry) => {
+        if (entry.paymentStatus !== "awaiting_verification" || !entry.paymentReference) {
+            return null;
+        }
+        entry.paymentStatus = "failed";
+        entry.paymentResultDescription = "Payment was not found for the submitted M-Pesa code.";
+        entry.paymentNotFoundAt = new Date().toISOString();
+        entry.paymentNotFoundBy = {
+            userId: String(updatedBy?.id || ""),
+            email: String(updatedBy?.email || ""),
+            role: String(updatedBy?.role || "")
+        };
+        return entry;
+    });
+    if (!order) {
+        throw new Error("This order has no submitted M-Pesa code awaiting verification.");
+    }
+    return order;
+}
+
 async function markOrderReceived(orderId, receivedBy){
     const snapshot = await getOrderById(orderId);
     if (!snapshot){
@@ -395,6 +423,18 @@ async function deleteCustomerOrder(orderId, userId) {
     );
 }
 
+async function cancelGuestOrder(orderId, checkoutKey) {
+    const key = String(checkoutKey || "");
+    if (!/^[a-z0-9-]{24,100}$/i.test(key)) {
+        throw new Error("Order not found or cannot be cancelled.");
+    }
+    return removeOrder(orderId, (order) =>
+        !order.customer?.userId
+        && order.checkoutKey === key
+        && order.paymentStatus !== "paid"
+    );
+}
+
 function normalizeCart(items) {
     if (!Array.isArray(items) || items.length === 0 || items.length > 50) {
         return null;
@@ -475,6 +515,9 @@ async function placeOrder(req, res, next) {
         }
 
         const checkoutKey = String(req.body.checkoutKey || "").trim().slice(0, 100);
+        if (!req.authUser && !/^[a-z0-9-]{24,100}$/i.test(checkoutKey)) {
+            return res.status(400).json({ error: "Refresh checkout and try again." });
+        }
         if (checkoutKey){
             const existingOrders = await orderStore.readOrders();
             const existing = existingOrders.find((order) =>
@@ -590,6 +633,7 @@ module.exports = {
     readOrders,
     getOrderById,
     submitMpesaConfirmation,
+    markOrderPaymentNotFound,
     markOrderReceived,
     updateOrderStatus,
     updateOrderPaymentStatus,
@@ -597,6 +641,7 @@ module.exports = {
     applyMpesaCallback,
     deleteOrder,
     deleteCustomerOrder,
+    cancelGuestOrder,
     buildShippingLabelHtml,
     showCheckout
 };

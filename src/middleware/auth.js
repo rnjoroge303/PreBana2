@@ -133,10 +133,7 @@ function requireRole(requiredRole) {
 }
 
 function isMpesaSettingsOwner(user) {
-    const ownerEmail = String(process.env.MPESA_SETTINGS_OWNER_EMAIL || process.env.ADMIN_EMAIL || "")
-        .trim()
-        .toLowerCase();
-    return isSuperAdmin(user) || (Boolean(ownerEmail) && String(user?.email || "").trim().toLowerCase() === ownerEmail);
+    return user?.role === "admin";
 }
 
 function isSuperAdmin(user) {
@@ -156,7 +153,7 @@ function requireSuperAdmin(req, res, next) {
 
 function requireMpesaSettingsOwner(req, res, next) {
     if (!isMpesaSettingsOwner(req.authUser)) {
-        return res.status(403).json({ error: "Only the configured store owner can manage M-Pesa settings." });
+        return res.status(403).json({ error: "Only administrators can manage M-Pesa settings." });
     }
     return next();
 }

@@ -89,9 +89,16 @@
 									data-order-id="<%= order.id %>">Shipping label</button>
 								<button type="button" class="rowAction mark-order-received"
 									data-order-id="<%= order.id %>" <%= order.status === "received" ? "disabled" : "" %>><%= order.status === "received" ? "Received" : "Mark received" %></button>
-								<button type="button" class="rowAction confirm-payment" data-order-id="<%= order.id %>"
-									<%=order.paymentStatus==="paid" ? "disabled" : "" %>><%=
-										order.paymentStatus==="paid" ? "Paid" : "Confirm payment" %></button>
+								<% if (order.paymentStatus === "paid") { %>
+									<button type="button" class="rowAction confirm-payment" data-order-id="<%= order.id %>" disabled>Paid</button>
+								<% } else if (order.paymentStatus === "awaiting_verification" || order.paymentProof) { %>
+									<button type="button" class="rowAction confirm-payment" data-order-id="<%= order.id %>">Confirm payment</button>
+								<% } else { %>
+									<button type="button" class="rowAction" disabled>Awaiting customer payment</button>
+								<% } %>
+								<% if (order.paymentStatus === "awaiting_verification") { %>
+									<button type="button" class="rowAction rowActionDanger payment-not-found" data-order-id="<%= order.id %>">Payment not found</button>
+								<% } %>
 								<select class="formControl adminOrderStatus" data-order-status="<%= order.id %>" aria-label="Order status">
 									<option value="received" <%= order.status === "received" ? "selected" : "" %>>Received</option>
 									<option value="processing" <%= order.status === "processing" ? "selected" : "" %>>Processing</option>
@@ -120,6 +127,7 @@
 	const receiptButtons = document.querySelectorAll(".print-receipt");
 	const shippingLabelButtons = document.querySelectorAll(".print-label");
 	const paymentButtons = document.querySelectorAll(".confirm-payment");
+	const paymentNotFoundButtons = document.querySelectorAll(".payment-not-found");
 	document.querySelectorAll("[data-order-status]").forEach((select) => {
 		select.addEventListener("change", async () => {
 			const previous = select.dataset.previousStatus || select.value;
@@ -255,10 +263,38 @@
 					statusPill.classList.remove("statusPending");
 					statusPill.classList.add("statusPaid");
 				}
+				const paymentNotFoundButton = button.closest("tr").querySelector(".payment-not-found");
+				if (paymentNotFoundButton) {
+					paymentNotFoundButton.disabled = true;
+					paymentNotFoundButton.textContent = "Paid";
+				}
 			} catch (error) {
 				button.disabled = false;
 				button.textContent = "Confirm payment";
 				window.alert(error.message);
+			}
+		});
+	});
+
+	paymentNotFoundButtons.forEach((button) => {
+		button.addEventListener("click", async () => {
+			const orderId = button.dataset.orderId;
+			if (!orderId || !window.confirm(`Mark the M-Pesa code for order ${orderId} as not found?`)) return;
+			button.disabled = true;
+			button.textContent = "Checking...";
+			try {
+				const response = await fetch(`/pre/admin/orders/${encodeURIComponent(orderId)}/payment-not-found`, { method: "POST" });
+				const result = await response.json();
+				if (!response.ok) throw new Error(result.error || "Could not update payment status.");
+				const row = button.closest("tr");
+				const statusPill = row.querySelector(".statusPill");
+				if (statusPill) statusPill.textContent = "Failed";
+				button.textContent = "Payment not found";
+				button.disabled = true;
+			} catch (error) {
+				window.alert(error.message);
+				button.disabled = false;
+				button.textContent = "Payment not found";
 			}
 		});
 	});

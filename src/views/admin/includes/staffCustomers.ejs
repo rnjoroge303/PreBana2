@@ -15,6 +15,7 @@
                             <td><strong><%= order.id %></strong><small><%= new Date(order.createdAt).toLocaleString("en-KE") %></small></td>
                             <td><%= order.customer?.name || "Customer" %><small><%= order.customer?.phone || "—" %></small></td>
                             <td><%= order.paymentStatus === "paid" ? "Paid" : (order.paymentStatus || "Pending") %>
+                                <% if (order.paymentReference) { %><small>M-Pesa code: <%= order.paymentReference %></small><% } %>
                                 <% if (order.paymentProof) { %><a class="textLink" href="/pre/staff/orders/<%= encodeURIComponent(order.id) %>/payment-proof">View proof</a><% } %>
                             </td>
                             <td><span class="statusPill"><%= order.status === "received" ? "Received" : (order.status || "processing") %></span></td>
@@ -26,8 +27,11 @@
                                         <button type="button" class="rowAction" data-staff-label="<%= order.id %>">Shipping label</button>
                                     <% } %>
                                     <button type="button" class="rowAction" data-staff-received="<%= order.id %>" <%= order.status === "received" ? "disabled" : "" %>><%= order.status === "received" ? "Received" : "Mark received" %></button>
-                                    <% if (order.paymentStatus !== "paid") { %>
+                                    <% if (order.paymentStatus === "awaiting_verification") { %>
                                         <button type="button" class="rowAction" data-staff-payment="<%= order.id %>">Confirm payment</button>
+                                        <button type="button" class="rowAction rowActionDanger" data-staff-payment-not-found="<%= order.id %>">Payment not found</button>
+                                    <% } else if (order.paymentStatus !== "paid") { %>
+                                        <button type="button" class="rowAction" disabled>Awaiting customer payment</button>
                                     <% } else { %>
                                         <button type="button" class="rowAction" disabled>Paid</button>
                                     <% } %>
@@ -99,6 +103,27 @@
                         window.alert(error.message);
                         button.disabled = false;
                         button.textContent = "Confirm payment";
+                    }
+                });
+            });
+            document.querySelectorAll("[data-staff-payment-not-found]").forEach((button) => {
+                button.addEventListener("click", async () => {
+                    const orderId = button.dataset.staffPaymentNotFound;
+                    if (!window.confirm(`Mark the M-Pesa code for order ${orderId} as not found?`)) return;
+                    button.disabled = true;
+                    button.textContent = "Checking...";
+                    try {
+                        const response = await fetch(`/pre/staff/orders/${encodeURIComponent(orderId)}/payment-not-found`, { method: "POST" });
+                        const result = await response.json();
+                        if (!response.ok) throw new Error(result.error || "Could not update payment status.");
+                        const row = button.closest("tr");
+                        const payment = row.querySelector("td:nth-child(3)");
+                        payment.firstChild.textContent = "Failed";
+                        button.textContent = "Payment not found";
+                    } catch (error) {
+                        window.alert(error.message);
+                        button.disabled = false;
+                        button.textContent = "Payment not found";
                     }
                 });
             });

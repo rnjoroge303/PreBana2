@@ -74,6 +74,14 @@ test("checkout keeps stock unchanged until payment is confirmed and deducts once
         },
         async readOrders() {
             return [...orders.values()];
+        },
+        async deleteOrder(orderId, canDelete = () => true) {
+            const order = orders.get(String(orderId));
+            if (!order || !await canDelete(order)) {
+                return null;
+            }
+            orders.delete(String(orderId));
+            return order;
         }
     };
     require.cache[productPath] = {
@@ -165,6 +173,48 @@ test("checkout keeps stock unchanged until payment is confirmed and deducts once
         assert.equal(order.mpesa.payerName, "M-Pesa Payer");
 
         await checkoutController.applyMpesaCallback("request-paid", successfulCallback);
+        assert.equal(products[0].stock, 3);
+
+        const guestCheckoutKey = "b9c84eab-f30c-4c79-9dae-731c2d4d3271";
+        const guestResponse = {
+            status(statusCode) {
+                this.statusCode = statusCode;
+                return this;
+            },
+            json(body) {
+                this.body = body;
+                return this;
+            }
+        };
+        await checkoutController.placeOrder({
+            body: {
+                customerName: "Guest Customer",
+                email: "guest@example.com",
+                phone: "+254712345678",
+                paymentPhone: "+254712345678",
+                fulfillmentType: "shop_pickup",
+                checkoutKey: guestCheckoutKey,
+                items: [{ productId: "PB-TEST-1", quantity: 1 }]
+            },
+            authUser: null
+        }, guestResponse, (error) => {
+            throw error;
+        });
+        const guestOrderId = guestResponse.body.orderId;
+        const codeSubmitted = await checkoutController.submitMpesaConfirmation(guestOrderId, null, "QGH7X2ABC1");
+        assert.equal(codeSubmitted.paymentStatus, "awaiting_verification");
+        const notFound = await checkoutController.markOrderPaymentNotFound(guestOrderId, {
+            id: "staff-1",
+            email: "staff@example.com",
+            role: "staff"
+        });
+        assert.equal(notFound.paymentStatus, "failed");
+        await assert.rejects(
+            checkoutController.cancelGuestOrder(guestOrderId, "not-a-checkout-key"),
+            /cannot be cancelled/
+        );
+        await checkoutController.cancelGuestOrder(guestOrderId, guestCheckoutKey);
+        assert.equal(await checkoutController.getOrderById(guestOrderId), null);
         assert.equal(products[0].stock, 3);
     } finally {
         delete require.cache[checkoutPath];

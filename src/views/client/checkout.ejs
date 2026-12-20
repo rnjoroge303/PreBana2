@@ -159,9 +159,15 @@
                             <span aria-hidden="true">→</span></button>
                     </form>
                 </details>
-                <p class="paymentNote">Your code is only confirmed when it matches the receipt Safaricom sent to our
-                    records and the payment amount matches your order.</p>
-                <a class="checkoutModalLater" href="/pre/orders">I'll do this later</a>
+                <p class="paymentNote">Staff or admin will verify that the M-Pesa payment was received before confirming your order.</p>
+                <% if (!(typeof isAuthenticated !== "undefined" && isAuthenticated)) { %>
+                    <button class="checkoutCancelButton" id="cancelGuestOrderButton" type="button">Cancel this unpaid order</button>
+                <% } %>
+                <% if (typeof isAuthenticated !== "undefined" && isAuthenticated) { %>
+                    <a class="checkoutModalLater" href="/pre/orders">I'll do this later</a>
+                <% } else { %>
+                    <p class="paymentNote">Keep this page open to follow the verification or cancel the unpaid order.</p>
+                <% } %>
             </div>
         </section>
         <section class="checkoutModal" id="orderReceivedModal" role="dialog" aria-modal="true"
@@ -201,6 +207,7 @@
         const confirmMpesaButton = document.getElementById("confirmMpesaButton");
         const retryMpesaButton = document.getElementById("retryMpesaButton");
         const cancelCheckoutButton = document.getElementById("cancelCheckoutButton");
+        const cancelGuestOrderButton = document.getElementById("cancelGuestOrderButton");
         const viewReceiptLink = document.getElementById("viewReceiptLink");
         const mpesaModalMessage = document.getElementById("mpesaModalMessage");
         const mpesaOrderNumber = document.getElementById("mpesaOrderNumber");
@@ -621,6 +628,31 @@
             window.localStorage.removeItem(cartStorageKey);
             window.location.href = "/pre/store";
         });
+
+        if (cancelGuestOrderButton) {
+            cancelGuestOrderButton.addEventListener("click", async () => {
+                if (!currentOrderId || !window.confirm("Cancel this unpaid order? Its checkout details will be removed.")) return;
+                cancelGuestOrderButton.disabled = true;
+                cancelGuestOrderButton.textContent = "Cancelling...";
+                try {
+                    const response = await fetch(`/pre/orders/${encodeURIComponent(currentOrderId)}/guest`, {
+                        method: "DELETE",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ checkoutKey })
+                    });
+                    const result = await response.json();
+                    if (!response.ok) throw new Error(result.error || "This order could not be cancelled.");
+                    window.localStorage.removeItem(cartStorageKey);
+                    window.sessionStorage.removeItem("prebanaCheckoutKey");
+                    window.location.href = "/pre/store";
+                } catch (error) {
+                    mpesaError.textContent = error.message;
+                    mpesaError.hidden = false;
+                    cancelGuestOrderButton.disabled = false;
+                    cancelGuestOrderButton.textContent = "Cancel this unpaid order";
+                }
+            });
+        }
 
         updateCart();
     </script>

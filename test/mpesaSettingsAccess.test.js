@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 
-test("only the configured owner administrator can access M-Pesa settings", () => {
+test("administrators can access M-Pesa settings while staff remain excluded", () => {
     const authPath = require.resolve("../src/middleware/auth");
     const previousAuthModule = require.cache[authPath];
     const envNames = ["JWT_SECRET", "MPESA_SETTINGS_OWNER_EMAIL", "ADMIN_EMAIL"];
@@ -13,8 +13,8 @@ test("only the configured owner administrator can access M-Pesa settings", () =>
 
     try {
         const { isMpesaSettingsOwner, requireMpesaSettingsOwner } = require(authPath);
-        assert.equal(isMpesaSettingsOwner({ email: "OWNER@example.com" }), true);
-        assert.equal(isMpesaSettingsOwner({ email: "primary@example.com" }), false);
+        assert.equal(isMpesaSettingsOwner({ role: "admin", email: "primary@example.com" }), true);
+        assert.equal(isMpesaSettingsOwner({ role: "staff", email: "staff@example.com" }), false);
 
         const response = {
             status(statusCode) {
@@ -26,14 +26,14 @@ test("only the configured owner administrator can access M-Pesa settings", () =>
                 return this;
             }
         };
-        requireMpesaSettingsOwner({ authUser: { email: "primary@example.com" } }, response, () => {
-            assert.fail("A non-owner administrator must not continue.");
+        requireMpesaSettingsOwner({ authUser: { role: "staff", email: "staff@example.com" } }, response, () => {
+            assert.fail("A staff member must not continue.");
         });
         assert.equal(response.statusCode, 403);
-        assert.match(response.body.error, /configured store owner/);
+        assert.match(response.body.error, /Only administrators/);
 
         let continued = false;
-        requireMpesaSettingsOwner({ authUser: { email: "owner@example.com" } }, {}, () => {
+        requireMpesaSettingsOwner({ authUser: { role: "admin", email: "primary@example.com" } }, {}, () => {
             continued = true;
         });
         assert.equal(continued, true);
