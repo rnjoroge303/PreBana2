@@ -2425,7 +2425,7 @@ a {
 }
 
 .categoryManager {
-    max-width: 920px;
+    max-width: 1120px;
 }
 
 .categoryManagerToolbar,
@@ -2438,7 +2438,7 @@ a {
 }
 
 .categoryManagerToolbar {
-    margin-bottom: 18px;
+    margin-bottom: 12px;
 }
 
 .categoryManagerToolbar h3,
@@ -2453,28 +2453,99 @@ a {
 
 .categoryEditor {
     display: grid;
-    gap: 14px;
+    gap: 0;
+    border: 1px solid var(--admin-border);
+    border-top: 0;
 }
 
 .categoryEditorCard {
-    border: 1px solid var(--admin-border);
-    border-radius: 14px;
-    padding: 18px;
+    display: grid;
+    grid-template-columns: 44px minmax(180px, 0.8fr) minmax(260px, 1.2fr) 78px;
+    align-items: start;
+    gap: 14px;
+    border-top: 1px solid var(--admin-border);
+    padding: 14px;
     background: #fff;
 }
 
-.categoryEditorHeader {
-    align-items: end;
-    margin-bottom: 14px;
+.categoryTableHeader {
+    display: grid;
+    grid-template-columns: 44px minmax(180px, 0.8fr) minmax(260px, 1.2fr) 78px;
+    gap: 14px;
+    border: 1px solid var(--admin-border);
+    border-radius: 8px 8px 0 0;
+    background: #f8f8f6;
+    padding: 9px 14px;
+    color: var(--admin-muted);
+    font-size: 0.68rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
 }
 
-.categoryEditorHeader .fieldLabel {
-    flex: 1;
+.categoryRowIndex {
+    padding-top: 24px;
+    color: var(--admin-muted);
+    font-size: 0.72rem;
+    font-variant-numeric: tabular-nums;
 }
 
-.categorySubheading {
-    justify-content: flex-start;
-    margin-bottom: 8px;
+.categoryFields {
+    display: grid;
+    gap: 8px;
+}
+
+.categoryFields .fieldLabel,
+.categorySlug {
+    display: grid;
+    gap: 5px;
+    margin: 0;
+    color: var(--admin-muted);
+    font-size: 0.68rem;
+    font-weight: 700;
+}
+
+.categorySlug {
+    grid-template-columns: 38px 1fr;
+    align-items: center;
+}
+
+.categoryRowAction {
+    display: flex;
+    justify-content: flex-end;
+    padding-top: 20px;
+}
+
+.categoryEditorCard .formControl {
+    min-height: 38px;
+}
+
+.categoryEditorCard textarea.formControl {
+    resize: vertical;
+    min-height: 82px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.78rem;
+}
+
+.categoryManager .formActions {
+    justify-content: flex-end;
+    margin-top: 12px;
+}
+
+@media (max-width: 760px) {
+    .categoryTableHeader {
+        display: none;
+    }
+    .categoryEditor {
+        border-top: 1px solid var(--admin-border);
+    }
+    .categoryEditorCard {
+        grid-template-columns: 32px 1fr;
+    }
+    .categoryEditorCard textarea,
+    .categoryRowAction {
+        grid-column: 2;
+    }
 }
 
 .promotionManager {
@@ -2497,8 +2568,342 @@ a {
 .promotionEditorRow .posField {
     margin: 0;
 }
+.subcategoriesField {
+    margin: 12px 0;
+    border: 0;
+    padding: 0;
+}
+.subcategoriesField legend {
+    margin-bottom: 8px;
+    font-weight: 700;
+}
+.subcategoryCheckboxes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.subcategoryOption {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    border: 1px solid var(--admin-border);
+    border-radius: 999px;
+    background: #fff;
+    padding: 8px 10px;
+    font-size: 0.82rem;
+}
 @media (max-width: 900px){
     .promotionEditorRow {
         grid-template-columns: 1fr 1fr;
+    }
+}
+
+/* Admin UI normalization */
+:root {
+    --admin-ink: #1f2933;
+    --admin-ink-soft: #4b5967;
+    --admin-muted: #778390;
+    --admin-green: #2563a8;
+    --admin-green-soft: #edf4fb;
+    --admin-paper: #f3f5f7;
+    --admin-white: #ffffff;
+    --admin-rose: #64727f;
+    --admin-rose-soft: #eef2f5;
+    --admin-line: #dde3e8;
+}
+
+.adminShell {
+    background: var(--admin-paper);
+}
+
+.adminSidebar {
+    width: 228px;
+    border-right: 1px solid #172638;
+    background: #172638;
+}
+
+.adminMain {
+    margin-left: 228px;
+}
+
+.adminBrand {
+    padding-bottom: 14px;
+}
+
+.adminBrandLogo {
+    width: 46px;
+    height: 46px;
+    border-radius: 7px;
+    background: #fff;
+}
+
+.navCaption {
+    margin: 8px 10px 7px;
+    color: #8295a8;
+}
+
+.adminNav {
+    gap: 2px;
+}
+
+.adminNavLink {
+    min-height: 38px;
+    border-radius: 5px;
+    color: #b9c5d1;
+}
+
+.adminNavLink:hover,
+.adminNavLink[aria-current="page"] {
+    background: #24384e;
+    color: #fff;
+}
+
+.adminNavLink[aria-current="page"] {
+    box-shadow: inset 3px 0 #78aee2;
+}
+
+.sidebarBottom {
+    gap: 6px;
+}
+
+.storeLink,
+.adminLogoutForm .storeLink {
+    min-height: 34px;
+    padding: 7px 9px;
+    border: 0;
+    border-radius: 4px;
+}
+
+.storeLink:hover {
+    background: #24384e;
+}
+
+.adminProfile {
+    margin-top: 4px;
+    padding: 8px 4px 0;
+    border-top: 1px solid #2b4057;
+}
+
+.adminTopbar {
+    min-height: 56px;
+    border-bottom-color: var(--admin-line);
+    background: rgb(255 255 255 / 96%);
+}
+
+.adminContent {
+    max-width: 1440px;
+    padding: 22px clamp(18px, 3vw, 40px) 36px;
+}
+
+.pageHeading {
+    align-items: center;
+    margin-bottom: 18px;
+}
+
+.pageHeading h1 {
+    font-family: "DM Sans", sans-serif;
+    font-size: 1.45rem;
+}
+
+.panelIntro {
+    margin-bottom: 14px;
+}
+
+.panelIntro h2 {
+    font-family: "DM Sans", sans-serif;
+    font-size: 1.05rem;
+}
+
+.panelDescription,
+.cardHeading p,
+.tableToolbar p,
+.metricCard>p {
+    line-height: 1.45;
+}
+
+.metricCard,
+.adminCard {
+    border-radius: 6px;
+}
+
+.metricGrid,
+.reportMetrics {
+    gap: 10px;
+    margin-bottom: 12px;
+}
+
+.metricCard {
+    padding: 13px 14px;
+}
+
+.metricValue {
+    font-family: "DM Sans", sans-serif;
+    font-size: 1.3rem;
+}
+
+.adminCard {
+    padding: 14px;
+}
+
+.tableCard {
+    padding: 0;
+}
+
+.tableToolbar {
+    min-height: 64px;
+    align-items: center;
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--admin-line);
+}
+
+.dataTable th,
+.dataTable td {
+    padding-left: 12px;
+    padding-right: 12px;
+}
+
+.dataTable th {
+    border-bottom: 1px solid var(--admin-line);
+    background: #f8fafb;
+    font-size: 0.67rem;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+}
+
+.dataTable td {
+    border-top: 0;
+    border-bottom: 1px solid #edf0f2;
+}
+
+.dataTable tbody tr:last-child td {
+    border-bottom: 0;
+}
+
+.dataTable tbody tr:hover {
+    background: #f8fafb;
+}
+
+.primaryAction,
+.secondaryAction,
+.rowAction,
+.cancelEditButton {
+    min-height: 36px;
+    border-radius: 5px;
+}
+
+.primaryAction {
+    border-color: #2563a8;
+    background: #2563a8;
+}
+
+.primaryAction:hover {
+    background: #1d527f;
+}
+
+.secondaryAction:hover,
+.rowAction:hover,
+.cancelEditButton:hover {
+    border-color: #bdc7d0;
+    background: #f4f7f9;
+}
+
+.rowAction {
+    min-height: 30px;
+}
+
+.fieldLabel,
+.posField {
+    color: var(--admin-ink-soft);
+    font-size: 0.72rem;
+}
+
+.formControl,
+.posField input,
+.posField select,
+.posField textarea {
+    min-height: 38px;
+    border-radius: 5px;
+    border-color: #cfd7de;
+    color: var(--admin-ink);
+}
+
+.formControl:focus,
+.posField input:focus,
+.posField select:focus,
+.posField textarea:focus {
+    border-color: #2563a8;
+    box-shadow: 0 0 0 3px rgb(37 99 168 / 10%);
+}
+
+.formTwoCol,
+.formLayout,
+.dashboardGrid,
+.reportGrid,
+.teamLayout,
+.posLayout,
+.dailyReportGrid {
+    gap: 12px;
+}
+
+.categoryManager,
+.promotionManager {
+    border: 1px solid var(--admin-line);
+}
+
+.categoryEditorCard {
+    border-top-color: var(--admin-line);
+}
+
+.categoryTableHeader,
+.categoryEditor {
+    border-radius: 0;
+}
+
+.categoryTableHeader {
+    background: #f8fafb;
+}
+
+.statusPill,
+.statusPaid,
+.statusPending {
+    border-radius: 999px;
+}
+
+@media (max-width: 1100px) {
+    .adminSidebar {
+        width: 210px;
+    }
+    .adminMain {
+        margin-left: 210px;
+    }
+}
+
+@media (max-width: 700px) {
+    .adminSidebar {
+        width: 100%;
+        border-bottom: 1px solid #172638;
+    }
+    .adminMain {
+        margin-left: 0;
+    }
+    .adminBrandLogo {
+        width: 36px;
+        height: 36px;
+    }
+    .adminContent {
+        padding: 18px 12px 28px;
+    }
+    .pageHeading {
+        align-items: flex-start;
+    }
+    .pageHeading h1 {
+        font-size: 1.25rem;
+    }
+    .tableToolbar {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+    .smallSearch {
+        width: 100%;
     }
 }

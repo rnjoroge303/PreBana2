@@ -68,6 +68,7 @@
                         <p class="formFeedback" id="staffProductFeedback" role="status" aria-live="polite"></p>
                         <label class="smallSearch staffProductSearch"><span class="srOnly">Search products</span><input id="staffProductSearch" type="search" placeholder="Search name, ID, category, sub-category, or description"></label>
                         <% if (operator.permissions.includes("products_add") || operator.permissions.includes("products_edit")) { %>
+                            <script type="application/json" id="staffCategoryData"><%- JSON.stringify(typeof categories !== "undefined" ? categories : []).replace(/</g, "\\u003c") %></script>
                             <form class="adminCard staffProductForm" id="staffProductForm" hidden enctype="multipart/form-data">
                                 <input type="hidden" name="productId">
                                 <div class="formTwoCol">
@@ -80,9 +81,12 @@
                                             <% (typeof categories !== "undefined" ? categories : []).forEach((category) => { %><option value="<%= category.id %>"><%= category.name %></option><% }); %>
                                         </select>
                                     </label>
-                                    <label class="fieldLabel">Sub-category
-                                        <input class="formControl" name="subcategory" maxlength="60" placeholder="Optional">
-                                    </label>
+                                    <fieldset class="subcategoriesField">
+                                        <legend>Sub-categories <span>Optional</span></legend>
+                                        <div id="staffProductSubcategories" class="subcategoryCheckboxes">
+                                            <p class="storageNote">Choose a category to see its sub-categories.</p>
+                                        </div>
+                                    </fieldset>
                                     <label class="fieldLabel">Price (KSh)
                                         <input class="formControl" name="price" type="number" min="1" step="1" required>
                                     </label>
@@ -229,6 +233,31 @@
             const feedback = document.getElementById("staffProductFeedback");
             let editingProductId = null;
             const addButton = document.getElementById("staffAddProduct");
+            const categorySelect = productForm.elements.category;
+            const subcategoryContainer = document.getElementById("staffProductSubcategories");
+            const categoryData = JSON.parse(document.getElementById("staffCategoryData").textContent || "[]");
+
+            function renderStaffSubcategories(selected = []) {
+                const selectedValues = new Set(Array.isArray(selected) ? selected : [selected].filter(Boolean));
+                const category = categoryData.find((entry) => entry.id === categorySelect.value);
+                subcategoryContainer.replaceChildren();
+                if (!category || !category.subcategories.length) {
+                    subcategoryContainer.innerHTML = '<p class="storageNote">No sub-categories configured for this category.</p>';
+                    return;
+                }
+                category.subcategories.forEach((subcategory) => {
+                    const label = document.createElement("label");
+                    label.className = "subcategoryOption";
+                    const input = document.createElement("input");
+                    input.type = "checkbox";
+                    input.name = "subcategories";
+                    input.value = subcategory;
+                    input.checked = selectedValues.has(subcategory);
+                    label.append(input, document.createTextNode(subcategory));
+                    subcategoryContainer.append(label);
+                });
+            }
+            categorySelect.addEventListener("change", () => renderStaffSubcategories());
 
             function openProductForm(product = null){
                 productForm.reset();
@@ -237,13 +266,17 @@
                 if (product) {
                     productForm.elements.name.value = product.name;
                     productForm.elements.category.value = product.category;
-                    if (productForm.elements.subcategory) productForm.elements.subcategory.value = product.subcategory || "";
+                    renderStaffSubcategories(Array.isArray(product.subcategories)
+                        ? product.subcategories
+                        : (product.subcategory ? [product.subcategory] : []));
                     productForm.elements.price.value = product.price;
                     productForm.elements.stock.value = product.stock;
                     productForm.elements.description.value = product.description || "";
                     productForm.elements.imageUrls.value = (product.images || [])
                         .map((image) => typeof image === "string" ? image : image.url)
                         .join("\n");
+                } else {
+                    renderStaffSubcategories();
                 }
                 productForm.hidden = false;
                 productForm.scrollIntoView({ behavior: "smooth", block: "start" });

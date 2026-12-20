@@ -25,7 +25,7 @@
             </button>
         </div>
         <div class="productInfo">
-            <p class="productCategory"><%= product.subcategory || categoryNames[product.category] || "Beauty" %></p>
+            <p class="productCategory"><%= (Array.isArray(product.subcategories) && product.subcategories.length ? product.subcategories.join(" · ") : (product.subcategory || categoryNames[product.category] || "Beauty")) %></p>
             <h3 class="pname"><%= product.name %></h3>
             <p class="desc"><%= product.description || "Thoughtfully chosen for your everyday routine." %></p>
             <p class="productStock"><strong><%= Number(product.stock) %></strong> available</p>

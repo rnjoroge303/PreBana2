@@ -296,7 +296,14 @@ function parseImageUrl(value){
 async function validateProductFields(req, uploadedFiles){
     const name = String(req.body.name || "").trim();
     const category = String(req.body.category || "").trim();
-    const subcategory = String(req.body.subcategory || "").trim().slice(0, 60);
+    const subcategoryInput = req.body.subcategories ?? req.body.subcategory;
+    const subcategories = [...new Set((Array.isArray(subcategoryInput)
+        ? subcategoryInput
+        : String(subcategoryInput || "").split(","))
+        .map((item) => String(item).trim())
+        .filter(Boolean))]
+        .slice(0, 30)
+        .map((item) => item.slice(0, 60));
     const description = String(req.body.description || "").trim();
     const price = Number(req.body.price);
     const stock = Number(req.body.stock || 0);
@@ -311,6 +318,11 @@ async function validateProductFields(req, uploadedFiles){
     const categories = await categoryStore.readCategories();
     if (!categories.some((entry) => entry.id === category)){
         return { error: "Choose a valid product category." };
+    }
+    const configuredCategory = categories.find((entry) => entry.id === category);
+    const configuredSubcategories = new Set(configuredCategory?.subcategories || []);
+    if (subcategories.some((item) => configuredSubcategories.size && !configuredSubcategories.has(item))){
+        return { error: "Choose sub-categories from the selected category." };
     }
     if (!Number.isFinite(price) || price <= 0){
         return { error: "Enter a price greater than zero." };
@@ -343,7 +355,8 @@ async function validateProductFields(req, uploadedFiles){
         fields: {
             name,
             category,
-            subcategory,
+            subcategories,
+            subcategory: subcategories[0] || "",
             description,
             price,
             stock,

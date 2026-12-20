@@ -13,9 +13,13 @@
             <div><label class="fieldLabel" for="newProductCategory">Category <span>*</span></label><select class="formControl" id="newProductCategory" name="category" required><option value="">Choose a category</option><% (typeof categories !== "undefined" ? categories : []).forEach((category) => { %><option value="<%= category.id %>"><%= category.name %></option><% }); %></select></div>
             <div><label class="fieldLabel" for="newProductPrice">Price (KSh) <span>*</span></label><input class="formControl" id="newProductPrice" name="price" type="number" min="1" step="1" required placeholder="850"></div>
         </div>
-        <label class="fieldLabel" for="newProductSubcategory">Sub-category <span>Optional</span></label>
-        <input class="formControl" id="newProductSubcategory" name="subcategory" maxlength="60" list="subcategoryOptions" placeholder="Choose or enter a sub-category">
-        <datalist id="subcategoryOptions"><% (typeof categories !== "undefined" ? categories : []).forEach((category) => { (category.subcategories || []).forEach((subcategory) => { %><option value="<%= subcategory %>"><% }); }); %></datalist>
+        <fieldset class="subcategoriesField">
+            <legend>Sub-categories <span>Optional</span></legend>
+            <div id="newProductSubcategories" class="subcategoryCheckboxes">
+                <p class="storageNote">Choose a category to see its sub-categories.</p>
+            </div>
+        </fieldset>
+        <script type="application/json" id="adminCategoryData"><%- JSON.stringify(typeof categories !== "undefined" ? categories : []).replace(/</g, "\\u003c") %></script>
         <label class="fieldLabel" for="newProductStock">Available stock</label>
         <input class="formControl" id="newProductStock" name="stock" type="number" min="0" step="1" value="0" required>
         <label class="fieldLabel" for="newProductDescription">Description</label>
@@ -35,6 +39,38 @@
         <p class="formFeedback" id="formFeedback" role="status" aria-live="polite"></p>
         <div class="formFooter"><p class="requiredNote"><span>*</span> Required fields</p><div class="formActions"><button class="cancelEditButton" id="cancelProductEdit" type="button" hidden>Cancel edit</button><button class="primaryAction" id="saveProductButton" type="submit">Save product <span aria-hidden="true">→</span></button></div></div>
     </form>
+    <script>
+        (() => {
+            const categorySelect = document.getElementById("newProductCategory");
+            const container = document.getElementById("newProductSubcategories");
+            const categoryData = JSON.parse(document.getElementById("adminCategoryData").textContent || "[]");
+            window.renderProductSubcategories = (selected = []) => {
+                const selectedValues = new Set(Array.isArray(selected) ? selected : [selected].filter(Boolean));
+                const category = categoryData.find((entry) => entry.id === categorySelect.value);
+                container.replaceChildren();
+                if (!category || !category.subcategories.length){
+                    const note = document.createElement("p");
+                    note.className = "storageNote";
+                    note.textContent = "No sub-categories configured for this category.";
+                    container.append(note);
+                    return;
+                }
+                category.subcategories.forEach((subcategory) => {
+                    const label = document.createElement("label");
+                    label.className = "subcategoryOption";
+                    const input = document.createElement("input");
+                    input.type = "checkbox";
+                    input.name = "subcategories";
+                    input.value = subcategory;
+                    input.checked = selectedValues.has(subcategory);
+                    label.append(input, document.createTextNode(subcategory));
+                    container.append(label);
+                });
+            };
+            categorySelect.addEventListener("change", () => window.renderProductSubcategories());
+            window.renderProductSubcategories();
+        })();
+    </script>
     <aside class="formAside">
         <div class="adminCard asideTip"><span class="tipIcon" aria-hidden="true">✳</span><h3>Good product pages sell.</h3><p>Use a clear name, accurate price, and a simple description. Add a well-lit product photo when you have one.</p></div>
         <div class="adminCard asidePreview"><p class="panelEyebrow">CATALOG STORAGE</p><h3>Saved to the catalog</h3><p>Product details and uploaded photos are stored in Vercel Blob in production. Local development uses <code>src/data/data.json</code> and <code>public/uploads/products</code>.</p></div>

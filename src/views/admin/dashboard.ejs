@@ -427,6 +427,7 @@
 		function resetProductForm(){
 			editingProductId = null;
 			adminProductForm.reset();
+			if (window.renderProductSubcategories) window.renderProductSubcategories();
 			productIdInput.value = initialProductId;
 			productFormTitle.textContent = "Add a product";
 			productFormDescription.textContent = "Create a new item for your PreBana collection.";
@@ -446,7 +447,10 @@
 			productIdInput.value = product.id;
 			adminProductForm.elements.name.value = product.name;
 			adminProductForm.elements.category.value = product.category;
-			if (adminProductForm.elements.subcategory) adminProductForm.elements.subcategory.value = product.subcategory || "";
+			const selectedSubcategories = Array.isArray(product.subcategories)
+				? product.subcategories
+				: (product.subcategory ? [product.subcategory] : []);
+			if (window.renderProductSubcategories) window.renderProductSubcategories(selectedSubcategories);
 			adminProductForm.elements.price.value = product.price;
 			adminProductForm.elements.stock.value = product.stock;
 			adminProductForm.elements.description.value = product.description || "";

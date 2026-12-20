@@ -8,10 +8,16 @@
 <section class="adminCard categoryManager" id="categoryManager">
     <div class="categoryManagerToolbar">
         <div>
-            <h3>Store categories</h3>
-            <p>Each category can contain several sub-categories.</p>
+            <h3>Category configuration</h3>
+            <p id="categoryCount">0 categories</p>
         </div>
-        <button class="secondaryAction" id="addCategory" type="button"><span aria-hidden="true">+</span> Add category</button>
+        <button class="secondaryAction" id="addCategory" type="button"><span aria-hidden="true">+</span> Add row</button>
+    </div>
+    <div class="categoryTableHeader" aria-hidden="true">
+        <span>#</span>
+        <span>Category</span>
+        <span>Sub-categories</span>
+        <span>Action</span>
     </div>
     <div class="categoryEditor" id="categoryEditor"></div>
     <p class="formFeedback" id="categoryFeedback" role="status" aria-live="polite"></p>
@@ -27,6 +33,7 @@
         const saveButton = document.getElementById("saveCategories");
         const addButton = document.getElementById("addCategory");
         const initialCategories = JSON.parse(document.getElementById("categoryData").textContent || "[]");
+        const categoryCount = document.getElementById("categoryCount");
         let categories = initialCategories.length ? initialCategories.map((category) => ({
             id: category.id,
             name: category.name,
@@ -39,50 +46,68 @@
 
         function render(){
             editor.replaceChildren();
+            categoryCount.textContent = `${categories.length} ${categories.length === 1 ? "category" : "categories"}`;
             categories.forEach((category, categoryIndex) => {
                 const card = document.createElement("section");
                 card.className = "categoryEditorCard";
 
-                const header = document.createElement("div");
-                header.className = "categoryEditorHeader";
+                const index = document.createElement("span");
+                index.className = "categoryRowIndex";
+                index.textContent = String(categoryIndex + 1).padStart(2, "0");
+
+                const categoryFields = document.createElement("div");
+                categoryFields.className = "categoryFields";
                 const nameLabel = document.createElement("label");
                 nameLabel.className = "fieldLabel";
-                nameLabel.textContent = "Category name";
+                nameLabel.textContent = "Name";
                 const nameInput = document.createElement("input");
                 nameInput.className = "formControl";
                 nameInput.value = category.name;
                 nameInput.maxLength = 60;
-                nameInput.placeholder = "e.g. Skin care";
+                nameInput.placeholder = "Category name";
                 nameInput.addEventListener("input", () => {
                     category.name = nameInput.value;
                     if (!category.id || category.id.startsWith("category-")) category.id = makeId(nameInput.value);
                 });
                 nameLabel.append(nameInput);
 
+                const slugLabel = document.createElement("label");
+                slugLabel.className = "categorySlug";
+                slugLabel.textContent = "Slug";
+                const slugInput = document.createElement("input");
+                slugInput.className = "formControl";
+                slugInput.value = category.id;
+                slugInput.maxLength = 50;
+                slugInput.placeholder = "generated-from-name";
+                slugInput.addEventListener("input", () => {
+                    category.id = makeId(slugInput.value);
+                });
+                slugLabel.append(slugInput);
+                categoryFields.append(nameLabel, slugLabel);
+
                 const removeButton = document.createElement("button");
                 removeButton.type = "button";
                 removeButton.className = "rowAction rowActionDanger";
-                removeButton.textContent = "Remove";
+                removeButton.textContent = "Delete";
                 removeButton.addEventListener("click", () => {
                     categories.splice(categoryIndex, 1);
                     if (!categories.length) categories = [{ id: "", name: "", subcategories: [] }];
                     render();
                 });
-                header.append(nameLabel, removeButton);
+                const action = document.createElement("div");
+                action.className = "categoryRowAction";
+                action.append(removeButton);
 
-                const subheading = document.createElement("div");
-                subheading.className = "categorySubheading";
-                subheading.innerHTML = "<strong>Sub-categories</strong><small>One option per line</small>";
                 const subInput = document.createElement("textarea");
                 subInput.className = "formControl formTextarea";
                 subInput.rows = 4;
                 subInput.value = category.subcategories.join("\n");
-                subInput.placeholder = "Face\nBody\nHair";
+                subInput.placeholder = "One sub-category per line";
                 subInput.addEventListener("input", () => {
                     category.subcategories = subInput.value.split("\n").map((value) => value.trim()).filter(Boolean);
                 });
 
-                card.append(header, subheading, subInput);
+                card.append(index, categoryFields, subInput, action);
                 editor.append(card);
             });
         }
