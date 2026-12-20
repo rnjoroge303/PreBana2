@@ -225,9 +225,17 @@
 		};
 		let editingProductId = null;
 		const initialProductId = productIdInput.value;
+		const selectedProductIds = new Set();
+		const selectAllProducts = document.getElementById("selectAllProducts");
+		const applyBulkSale = document.getElementById("applyBulkSale");
+		const bulkSaleType = document.getElementById("bulkSaleType");
+		const bulkSaleValue = document.getElementById("bulkSaleValue");
+		const bulkSaleFeedback = document.getElementById("bulkSaleFeedback");
 
 		function createProductRow(product){
 			const row = document.createElement("tr");
+			const selectCell = document.createElement("td");
+			const selectInput = document.createElement("input");
 			const productCell = document.createElement("td");
 			const productLayout = document.createElement("span");
 			const thumb = document.createElement("span");
@@ -236,6 +244,14 @@
 			const productDetails = document.createElement("span");
 
 			row.dataset.productRow = product.id;
+			row.dataset.search = [product.name, product.id, product.category, product.subcategory, ...(product.subcategories || []), product.description]
+				.filter(Boolean).join(" ").toLowerCase();
+			selectInput.className = "product-select";
+			selectInput.type = "checkbox";
+			selectInput.value = product.id;
+			selectInput.checked = selectedProductIds.has(product.id);
+			selectInput.setAttribute("aria-label", `Select ${product.name}`);
+			selectCell.append(selectInput);
 			productLayout.className = "tableProduct";
 			thumb.className = "productThumb thumbGreen";
 			thumb.textContent = product.name.slice(0, 1).toUpperCase();
@@ -248,7 +264,16 @@
 			const categoryCell = document.createElement("td");
 			categoryCell.textContent = productCategoryNames[product.category] || "Other";
 			const priceCell = document.createElement("td");
-			priceCell.textContent = `KSh ${Number(product.price).toLocaleString("en-KE")}`;
+			if (Number(product.saleDiscountAmount) > 0){
+				const regularPrice = document.createElement("del");
+				const salePrice = document.createElement("strong");
+				regularPrice.textContent = `KSh ${Number(product.price).toLocaleString("en-KE")}`;
+				salePrice.className = "productSalePrice";
+				salePrice.textContent = `KSh ${Number(product.salePrice).toLocaleString("en-KE")}`;
+				priceCell.append(regularPrice, salePrice);
+			} else {
+				priceCell.textContent = `KSh ${Number(product.price).toLocaleString("en-KE")}`;
+			}
 			const stockCell = document.createElement("td");
 			stockCell.textContent = product.stock;
 			const statusCell = document.createElement("td");
@@ -276,7 +301,7 @@
 			deleteButton.setAttribute("aria-label", `Delete ${product.name}`);
 			actions.append(editButton, deleteButton);
 			actionsCell.append(actions);
-			row.append(productCell, categoryCell, priceCell, stockCell, statusCell, actionsCell);
+			row.append(selectCell, productCell, categoryCell, priceCell, stockCell, statusCell, actionsCell);
 			return row;
 		}
 
@@ -452,6 +477,8 @@
 				: (product.subcategory ? [product.subcategory] : []);
 			if (window.renderProductSubcategories) window.renderProductSubcategories(selectedSubcategories);
 			adminProductForm.elements.price.value = product.price;
+			adminProductForm.elements.saleType.value = product.saleType || "none";
+			adminProductForm.elements.saleValue.value = product.saleValue || 0;
 			adminProductForm.elements.stock.value = product.stock;
 			adminProductForm.elements.description.value = product.description || "";
 			imageInput.value = "";
@@ -533,10 +560,12 @@
 				}
 
 				productTableBody.querySelector(`[data-product-row="${productId}"]`)?.remove();
+				selectedProductIds.delete(productId);
+				updateBulkSaleControls();
 				if (!result.productsCount){
 					const emptyRow = document.createElement("tr");
 					emptyRow.id = "emptyProductRow";
-					emptyRow.innerHTML = "<td colspan=\"6\">No products yet. Add your first product to start the catalog.</td>";
+					emptyRow.innerHTML = "<td colspan=\"7\">No products yet. Add your first product to start the catalog.</td>";
 					productTableBody.append(emptyRow);
 				}
 				refreshProductCounts(result.productsCount);
@@ -550,6 +579,60 @@
 				deleteButton.disabled = false;
 			}
 		});
+
+		function updateBulkSaleControls(){
+			const checkboxes = [...productTableBody.querySelectorAll(".product-select")];
+			const selectedCount = checkboxes.filter((checkbox) => checkbox.checked).length;
+			applyBulkSale.disabled = selectedCount === 0;
+			applyBulkSale.textContent = selectedCount ? `Apply to ${selectedCount} selected` : "Apply to selected";
+			selectAllProducts.checked = checkboxes.length > 0 && selectedCount === checkboxes.length;
+			selectAllProducts.indeterminate = selectedCount > 0 && selectedCount < checkboxes.length;
+			document.getElementById("bulkSaleValueField").hidden = bulkSaleType.value === "none";
+			bulkSaleValue.disabled = bulkSaleType.value === "none";
+		}
+
+		productTableBody.addEventListener("change", (event) => {
+			const checkbox = event.target.closest(".product-select");
+			if (!checkbox) return;
+			if (checkbox.checked) selectedProductIds.add(checkbox.value);
+			else selectedProductIds.delete(checkbox.value);
+			updateBulkSaleControls();
+		});
+		selectAllProducts.addEventListener("change", () => {
+			productTableBody.querySelectorAll(".product-select").forEach((checkbox) => {
+				checkbox.checked = selectAllProducts.checked;
+				if (checkbox.checked) selectedProductIds.add(checkbox.value);
+				else selectedProductIds.delete(checkbox.value);
+			});
+			updateBulkSaleControls();
+		});
+		bulkSaleType.addEventListener("change", updateBulkSaleControls);
+		applyBulkSale.addEventListener("click", async () => {
+			const productIds = [...selectedProductIds];
+			if (!productIds.length) return;
+			applyBulkSale.disabled = true;
+			bulkSaleFeedback.textContent = "Updating sale discounts...";
+			try{
+				const response = await fetch("/pre/admin/products/sale-discounts", {
+					method: "PATCH",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({
+						productIds,
+						saleType: bulkSaleType.value,
+						saleValue: bulkSaleType.value === "none" ? 0 : Number(bulkSaleValue.value)
+					})
+				});
+				const result = await response.json();
+				if (!response.ok) throw new Error(result.error || "Sale discounts could not be updated.");
+				result.products.forEach((product) => replaceProductRow(product));
+				bulkSaleFeedback.textContent = `Updated sale discounts for ${result.products.length} product(s).`;
+			} catch(error){
+				bulkSaleFeedback.textContent = error.message;
+			} finally{
+				updateBulkSaleControls();
+			}
+		});
+		updateBulkSaleControls();
 
 		adminProductForm.addEventListener("submit", async (event) => {
 			event.preventDefault();

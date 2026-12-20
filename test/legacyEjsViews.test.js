@@ -23,6 +23,13 @@ test("checkout offers shop pickup and conditional parcel delivery fields", async
     assert.match(html, /id="guestVerificationFollowup"/);
     assert.match(html, /Create an account to track this order/);
     assert.match(html, /After staff confirms your payment, we'll send a receipt link to WhatsApp/);
+    assert.match(html, /id="productSaleDiscountRow"/);
+    assert.match(html, /id="orderDiscountLabel"/);
+    assert.match(html, /id="mpesaRedirectCountdown"/);
+    assert.match(html, /id="successRedirectCountdown"/);
+    assert.match(html, /startStoreRedirectCountdown\("mpesaRedirectActions", "mpesaRedirectCountdown"\)/);
+    assert.match(html, /window\.location\.href = "\/pre\/store";/);
+    assert.equal((html.match(/class="heroCta" href="\/pre\/store">Continue shopping/g) || []).length, 2);
 });
 
 test("404 page provides previous-page and parent-route actions", async () => {
@@ -225,12 +232,16 @@ test("POS manual payment lookup accepts payer phone or receipt code", async () =
     });
 
     assert.match(html, /name="c2bLookupType" id="posC2bLookupType"/);
+    assert.match(html, /id="posC2bLookupType">\s*<option value="receipt">M-Pesa receipt code/);
     assert.match(html, /name="paymentPhone" id="posPaymentPhone"/);
     assert.match(html, /name="c2bReceipt" id="posC2bReceipt"/);
+    assert.match(html, /id="syncC2bPayments" type="button">Sync Paybill now/);
+    assert.match(html, /\/payments\/pull-sync/);
     assert.match(html, /name="additionalC2bReceipt2"/);
     assert.match(html, /name="additionalC2bReceipt3"/);
     assert.match(html, /name="balanceCashAmount"/);
     assert.match(html, /name="balanceMpesaAmount"/);
+    assert.match(html, /Customer name \(shown on receipt, optional\)/);
 });
 
 test("admin staff activity panel displays a safe one-year audit trail", async () => {
@@ -300,4 +311,46 @@ test("product cards show stock and expose the limit used by the shopping bag", a
 
     assert.match(html, /data-stock="3"/);
     assert.match(html, /<p class="productStock"><strong>3<\/strong> available<\/p>/);
+});
+
+test("product cards show the sale price beside the regular price", async () => {
+    const html = await ejs.renderFile(path.join(viewsDirectory, "client", "includes", "productCard.ejs"), {
+        product: {
+            id: "PB-TEST-SALE",
+            name: "Sale lotion",
+            category: "body",
+            description: "Daily care",
+            price: 500,
+            salePrice: 400,
+            saleDiscountAmount: 100,
+            saleDiscountPercent: 20,
+            stock: 3,
+            images: []
+        }
+    });
+
+    assert.match(html, /productOriginalPrice">KSh 500/);
+    assert.match(html, /productSalePrice">KSh 400/);
+    assert.match(html, /Save 20%/);
+});
+
+test("admin catalog provides per-product selection and bulk sale controls", async () => {
+    const html = await ejs.renderFile(path.join(viewsDirectory, "admin", "includes", "products.ejs"), {
+        products: [{
+            id: "PB-TEST-SALE",
+            name: "Sale lotion",
+            category: "body",
+            price: 500,
+            salePrice: 400,
+            saleDiscountAmount: 100,
+            stock: 3
+        }]
+    });
+
+    assert.match(html, /id="selectAllProducts"/);
+    assert.match(html, /class="product-select" type="checkbox"/);
+    assert.match(html, /id="bulkSaleType"/);
+    assert.match(html, /id="applyBulkSale"/);
+    assert.match(html, /KSh 500/);
+    assert.match(html, /KSh 400/);
 });

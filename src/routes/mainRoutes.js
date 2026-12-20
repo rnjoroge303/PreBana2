@@ -304,6 +304,15 @@ function registerPosRoutes(routePrefix, role) {
     router.post(`${routePrefix}/pos/sales`, ...access, posController.createSale);
     router.post(`${routePrefix}/payments/redeem`, ...access, posController.redeemMpesaPayment);
     router.get(`${routePrefix}/payments/received`, ...access, posController.listReceivedC2bPayments);
+    router.post(`${routePrefix}/payments/pull-sync`, ...access, async (req, res, next) => {
+        try {
+            const { syncPullTransactions } = require("../services/mpesaC2bPull");
+            return res.json({ success: true, ...await syncPullTransactions() });
+        } catch (error) {
+            if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
+            return next(error);
+        }
+    });
     router.get(`${routePrefix}/pos/sales/:id/status`, ...access, posController.getSalePaymentStatus);
     router.get(`${routePrefix}/pos/sales/:id/receipt`, ...access, async (req, res, next) => {
         try {

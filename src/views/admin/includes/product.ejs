@@ -13,6 +13,18 @@
             <div><label class="fieldLabel" for="newProductCategory">Category <span>*</span></label><select class="formControl" id="newProductCategory" name="category" required><option value="">Choose a category</option><% (typeof categories !== "undefined" ? categories : []).forEach((category) => { %><option value="<%= category.id %>"><%= category.name %></option><% }); %></select></div>
             <div><label class="fieldLabel" for="newProductPrice">Price (KSh) <span>*</span></label><input class="formControl" id="newProductPrice" name="price" type="number" min="1" step="1" required placeholder="850"></div>
         </div>
+        <div class="formTwoCol">
+            <label class="fieldLabel" for="newProductSaleType">Product sale discount
+                <select class="formControl" id="newProductSaleType" name="saleType">
+                    <option value="none">No sale</option>
+                    <option value="percent">Percentage off</option>
+                    <option value="fixed">Fixed amount off (KSh)</option>
+                </select>
+            </label>
+            <label class="fieldLabel" for="newProductSaleValue">Discount value
+                <input class="formControl" id="newProductSaleValue" name="saleValue" type="number" min="0" step="1" value="0">
+            </label>
+        </div>
         <fieldset class="subcategoriesField">
             <legend>Sub-categories <span>Optional</span></legend>
             <div id="newProductSubcategories" class="subcategoryCheckboxes">

@@ -58,6 +58,8 @@ function createSaleOrder(req, saleItems, paymentMethod, phoneNumber){
         },
         paymentPhone: phoneNumber || String(req.body.customerPhone || "").trim(),
         items: saleItems,
+        subtotal: saleItems.reduce((sum, item) => sum + (item.regularLineTotal ?? item.lineTotal), 0),
+        productDiscount: saleItems.reduce((sum, item) => sum + Number(item.productDiscount || 0), 0),
         total: saleItems.reduce((sum, item) => sum + item.lineTotal, 0),
         status: paymentMethod === "cash" || paymentMethod === "mpesa_manual" ? "processing" : "received",
         paymentStatus: paymentMethod === "cash" ? "paid" : "pending",
@@ -182,12 +184,18 @@ async function createSale(req, res, next){
                     }
                     return res.status(404).json({
                         error: c2bReceipt
-                            ? "No Paybill/Till payment was found for that M-Pesa receipt code."
-                            : "No unused Paybill/Till payment was found for this phone. Try entering the M-Pesa receipt code instead."
+                            ? "No Paybill/Till payment was found for that M-Pesa receipt code. Sync Paybill payments and try again."
+                            : "No unused Paybill/Till payment was found for this phone. Sync Paybill payments or try the M-Pesa receipt code instead."
                     });
                 }
                 if (payment.redeemedAt){
                     return res.status(409).json({ error: "This M-Pesa payment has already been redeemed." });
+                }
+                if (!customerName && payment.payerName){
+                    order.customer.name = payment.payerName;
+                }
+                if (!customerPhone && payment.phone){
+                    order.customer.phone = payment.phone;
                 }
                 payments.push(payment);
                 const selectedReceipts = new Set([String(payment.receipt).toUpperCase()]);
@@ -299,6 +307,8 @@ async function createSale(req, res, next){
                 return res.status(409).json({ error: reserved.error });
             }
             order.items = reserved.itemsForOrder;
+            order.subtotal = order.items.reduce((sum, item) => sum + (item.regularLineTotal ?? item.lineTotal), 0);
+            order.productDiscount = order.items.reduce((sum, item) => sum + Number(item.productDiscount || 0), 0);
             order.total = order.items.reduce((sum, item) => sum + item.lineTotal, 0);
             const redeemedPayments = [];
             try{

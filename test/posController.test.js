@@ -554,7 +554,8 @@ test("POS redeems a C2B receipt and returns change when its amount is over the c
     const dependencies = installPosDependencies();
     dependencies.payments.set("C2BRECEIPT1", {
         receipt: "C2BRECEIPT1",
-        phone: null,
+        phone: "254712345678",
+        payerName: "Paybill Customer",
         amount: 250,
         source: "c2b",
         redeemedAt: null,
@@ -572,7 +573,9 @@ test("POS redeems a C2B receipt and returns change when its amount is over the c
         assert.equal(response.statusCode, 201);
         assert.equal(response.body.paymentReference, "C2BRECEIPT1");
         assert.equal(dependencies.orders[0].total, 250);
-        assert.equal(dependencies.orders[0].mpesa.phone, null);
+        assert.equal(dependencies.orders[0].customer.name, "Paybill Customer");
+        assert.equal(dependencies.orders[0].customer.phone, "254712345678");
+        assert.equal(dependencies.orders[0].mpesa.phone, "254712345678");
         assert.equal(dependencies.payments.get("C2BRECEIPT1").redeemedBy, dependencies.orders[0].id);
 
         const wrongAmountDependencies = installPosDependencies();

@@ -66,10 +66,12 @@ function handleProductUpload(req, res, next){
 }
 
 router.post('/products', requirePermission('products_add'), handleProductUpload, productController.createProduct);
+router.patch('/products/sale-discounts', requirePermission('products_edit'), productController.updateBulkSaleDiscount);
 router.put('/products/:id', requirePermission('products_edit'), handleProductUpload, productController.updateProduct);
 router.delete('/products/:id', requireRole('admin'), productController.deleteProduct);
 
 staffRouter.post('/products', requirePermission('products_add'), handleProductUpload, productController.createProduct);
+staffRouter.patch('/products/sale-discounts', requirePermission('products_edit'), productController.updateBulkSaleDiscount);
 staffRouter.put('/products/:id', requirePermission('products_edit'), handleProductUpload, productController.updateProduct);
 
 module.exports = { adminRouter: router, staffRouter };

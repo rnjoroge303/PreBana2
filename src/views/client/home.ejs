@@ -223,7 +223,9 @@
             title.textContent = product.name;
             document.getElementById("heroDescription").textContent = product.description || "Thoughtfully selected for your everyday routine.";
             document.getElementById("heroProductName").textContent = product.name;
-            document.getElementById("heroProductPrice").textContent = `KSh ${Number(product.price || 0).toLocaleString("en-KE")}`;
+            document.getElementById("heroProductPrice").textContent = Number(product.saleDiscountAmount) > 0
+                ? `Sale: KSh ${Number(product.salePrice).toLocaleString("en-KE")} (was KSh ${Number(product.price || 0).toLocaleString("en-KE")})`
+                : `KSh ${Number(product.price || 0).toLocaleString("en-KE")}`;
             document.getElementById("heroCta").href = `#collection`;
             document.getElementById("heroCta").dataset.productId = product.id;
             document.getElementById("heroEyebrow").innerHTML = `<span class="eyebrowLine"></span>${product.featured || product.category === "featured" ? "FEATURED THIS WEEK" : "NEWLY ADDED"}`;

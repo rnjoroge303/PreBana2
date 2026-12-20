@@ -131,7 +131,8 @@
                 <div class="checkoutItems" id="checkoutItems"></div>
                 <div class="checkoutTotals">
                     <div><span>Subtotal</span><strong id="orderSubtotal">KSh 0</strong></div>
-                    <div id="discountRow" hidden><span>Discount</span><strong id="orderDiscount">- KSh 0</strong></div>
+                    <div id="productSaleDiscountRow" hidden><span>Product sale savings</span><strong id="productSaleDiscount">- KSh 0</strong></div>
+                    <div id="discountRow" hidden><span id="orderDiscountLabel">Promo discount</span><strong id="orderDiscount">- KSh 0</strong></div>
                     <div><span>Delivery</span><strong id="orderShippingFee">Choose a county</strong></div>
                     <div class="checkoutGrandTotal"><span>Order total</span><strong id="orderTotal">KSh 0</strong></div>
                 </div>
@@ -166,6 +167,10 @@
                         <a href="/pre/client/signup?next=%2Fpre%2Forders">Create an account to track this order</a>
                     </div>
                 <% } %>
+                <div class="checkoutRedirectActions" id="mpesaRedirectActions" hidden>
+                    <p>Returning to the store in <strong id="mpesaRedirectCountdown" aria-live="off">10</strong> seconds.</p>
+                    <a class="heroCta" href="/pre/store">Continue shopping <span aria-hidden="true">→</span></a>
+                </div>
                 <% if (!(typeof isAuthenticated !== "undefined" && isAuthenticated)) { %>
                     <button class="checkoutCancelButton" id="cancelGuestOrderButton" type="button">Cancel this unpaid order</button>
                 <% } %>
@@ -190,6 +195,10 @@
                         <a href="/pre/client/signup?next=%2Fpre%2Forders">Create an account to track this order</a>
                     </div>
                 <% } %>
+                <div class="checkoutRedirectActions" id="successRedirectActions">
+                    <p id="successRedirectMessage" hidden>Returning to the store in <strong id="successRedirectCountdown" aria-live="off">10</strong> seconds.</p>
+                    <a class="heroCta" href="/pre/store">Continue shopping <span aria-hidden="true">→</span></a>
+                </div>
                 <a class="heroCta" id="viewReceiptLink" href="/pre/orders">View receipt <span
                         aria-hidden="true">→</span></a>
             </div>
@@ -222,6 +231,7 @@
         const cancelCheckoutButton = document.getElementById("cancelCheckoutButton");
         const cancelGuestOrderButton = document.getElementById("cancelGuestOrderButton");
         const viewReceiptLink = document.getElementById("viewReceiptLink");
+        let storeRedirectInterval = null;
         const mpesaModalMessage = document.getElementById("mpesaModalMessage");
         const mpesaOrderNumber = document.getElementById("mpesaOrderNumber");
         const savedAddressSelect = document.getElementById("savedAddress");
@@ -245,9 +255,31 @@
             message.textContent = `After staff confirms your payment, we'll send a receipt link to WhatsApp at ${phone}. Create an account with the same phone number or email (${email}) to track this order.`;
             container.hidden = false;
         }
+        function startStoreRedirectCountdown(actionsId, countdownId, messageId) {
+            if (storeRedirectInterval !== null) window.clearInterval(storeRedirectInterval);
+            const actions = document.getElementById(actionsId);
+            const countdown = document.getElementById(countdownId);
+            const message = messageId ? document.getElementById(messageId) : null;
+            if (!actions || !countdown) return;
+            let seconds = 10;
+            actions.hidden = false;
+            if (message) message.hidden = false;
+            countdown.textContent = String(seconds);
+            storeRedirectInterval = window.setInterval(() => {
+                seconds -= 1;
+                countdown.textContent = String(seconds);
+                if (seconds <= 0) {
+                    window.clearInterval(storeRedirectInterval);
+                    storeRedirectInterval = null;
+                    window.location.href = "/pre/store";
+                }
+            }, 1000);
+        }
         let cart = [];
         let promoDiscount = 0;
         let promoCodeApplied = "";
+        let promoType = "";
+        let promoValue = 0;
         let checkoutKey = window.sessionStorage.getItem("prebanaCheckoutKey");
         if (!checkoutKey){
             checkoutKey = (window.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`);
@@ -367,6 +399,7 @@
             window.localStorage.setItem(cartStorageKey, JSON.stringify(cart));
             checkoutItems.replaceChildren();
             let subtotal = 0;
+            let saleSubtotal = 0;
             let itemCount = 0;
 
             cart.forEach((item) => {
@@ -374,8 +407,12 @@
                 if (!product) {
                     return;
                 }
-                const lineTotal = Number(product.price) * item.quantity;
-                subtotal += lineTotal;
+                const regularLineTotal = Number(product.price) * item.quantity;
+                const unitPrice = Number(product.salePrice ?? product.price);
+                const lineTotal = unitPrice * item.quantity;
+                const lineDiscount = regularLineTotal - lineTotal;
+                subtotal += regularLineTotal;
+                saleSubtotal += lineTotal;
                 itemCount += item.quantity;
 
                 const row = document.createElement("div");
@@ -387,6 +424,7 @@
                 const incrementButton = document.createElement("button");
                 const removeButton = document.createElement("button");
                 const price = document.createElement("strong");
+                const priceDetails = document.createElement("small");
                 row.className = "checkoutItem";
                 details.className = "checkoutItemDetails";
                 controls.className = "checkoutItemControls";
@@ -411,9 +449,15 @@
                 removeButton.setAttribute("aria-label", `Remove ${product.name} from your bag`);
                 removeButton.addEventListener("click", () => removeCartItem(item.productId));
                 price.textContent = formatPrice(lineTotal);
+                if (lineDiscount > 0) {
+                    priceDetails.textContent = `Was ${formatPrice(regularLineTotal)} · save ${formatPrice(lineDiscount)}`;
+                }
                 controls.append(decrementButton, quantity, incrementButton, removeButton);
                 details.append(name, controls);
-                row.append(details, price);
+                const priceWrap = document.createElement("div");
+                priceWrap.append(price);
+                if (lineDiscount > 0) priceWrap.append(priceDetails);
+                row.append(details, priceWrap);
                 checkoutItems.append(row);
             });
 
@@ -421,9 +465,20 @@
             document.getElementById("orderSubtotal").textContent = formatPrice(subtotal);
             const shippingFee = currentShippingFee();
             orderShippingFee.textContent = deliveryCountyInput.value ? formatPrice(shippingFee) : "Choose a county";
+            const productSaleDiscount = subtotal - saleSubtotal;
+            document.getElementById("productSaleDiscountRow").hidden = productSaleDiscount <= 0;
+            document.getElementById("productSaleDiscount").textContent = `- ${formatPrice(productSaleDiscount)}`;
+            promoDiscount = promoType === "fixed"
+                ? Math.min(saleSubtotal, promoValue)
+                : promoType === "percent"
+                    ? Math.min(saleSubtotal, Math.round(saleSubtotal * promoValue / 100))
+                    : 0;
             document.getElementById("discountRow").hidden = promoDiscount <= 0;
+            document.getElementById("orderDiscountLabel").textContent = promoCodeApplied
+                ? `Promo code (${promoCodeApplied})`
+                : "Promo discount";
             document.getElementById("orderDiscount").textContent = `- ${formatPrice(promoDiscount)}`;
-            document.getElementById("orderTotal").textContent = formatPrice(Math.max(0, subtotal - promoDiscount) + shippingFee);
+            document.getElementById("orderTotal").textContent = formatPrice(Math.max(0, saleSubtotal - promoDiscount) + shippingFee);
             placeOrderButton.disabled = itemCount === 0;
             if (!itemCount) {
                 const empty = document.createElement("p");
@@ -459,7 +514,7 @@
             const feedback = document.getElementById("promoFeedback");
             const subtotal = cart.reduce((sum, item) => {
                 const product = productById.get(item.productId);
-                return sum + (Number(product?.price) || 0) * item.quantity;
+                return sum + (Number(product?.salePrice ?? product?.price) || 0) * item.quantity;
             }, 0);
             if (!code){ feedback.textContent = "Enter a promo code."; return; }
             if (!subtotal){ feedback.textContent = "Add items before applying a promo code."; return; }
@@ -471,6 +526,8 @@
                 });
                 const result = await response.json();
                 if (!response.ok) throw new Error(result.error || "Promo code could not be applied.");
+                promoType = result.type;
+                promoValue = Number(result.value) || 0;
                 promoDiscount = Number(result.discount) || 0;
                 promoCodeApplied = result.code;
                 feedback.textContent = `Applied ${result.code}: KSh ${promoDiscount.toLocaleString("en-KE")} off.`;
@@ -478,6 +535,8 @@
             } catch (error) {
                 promoDiscount = 0;
                 promoCodeApplied = "";
+                promoType = "";
+                promoValue = 0;
                 feedback.textContent = error.message;
                 updateCart();
             }
@@ -630,6 +689,7 @@
                 if (result.order.paymentStatus !== "paid") {
                     mpesaModalMessage.textContent = "Code submitted. Your order is awaiting payment confirmation by staff or admin.";
                     showGuestOrderFollowup("guestVerificationFollowup", "guestVerificationWhatsappMessage");
+                    startStoreRedirectCountdown("mpesaRedirectActions", "mpesaRedirectCountdown");
                     mpesaError.textContent = "";
                     mpesaError.hidden = true;
                     confirmMpesaButton.disabled = false;
@@ -641,11 +701,7 @@
                 orderReceivedModal.hidden = false;
                 document.getElementById("orderReceivedMessage").textContent = `Payment confirmed. M-Pesa receipt: ${result.order.paymentReference}.`;
                 showGuestOrderFollowup("guestSuccessFollowup", "guestSuccessWhatsappMessage");
-                if (isAuthenticated) {
-                    window.setTimeout(() => {
-                        window.location.href = viewReceiptLink.href;
-                    }, 2500);
-                }
+                startStoreRedirectCountdown("successRedirectActions", "successRedirectCountdown", "successRedirectMessage");
             } catch (error) {
                 mpesaError.textContent = error.message;
                 mpesaError.hidden = false;

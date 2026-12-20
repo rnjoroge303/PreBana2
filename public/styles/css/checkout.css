@@ -429,6 +429,21 @@
     font-size: 0.75rem;
 }
 
+.checkoutItem > div:last-child {
+    display: grid;
+    justify-items: end;
+    flex: 0 0 auto;
+    gap: 3px;
+    color: #203b35;
+    font-size: 0.75rem;
+}
+
+.checkoutItem > div:last-child small {
+    color: var(--muted);
+    font-size: 0.62rem;
+    text-align: right;
+}
+
 .checkoutEmpty {
     padding: 15px 0;
     color: #82908a;
@@ -450,6 +465,10 @@
     gap: 12px;
     color: #78847d;
     font-size: 0.72rem;
+}
+
+.checkoutTotals>div[hidden] {
+    display: none;
 }
 
 .checkoutTotals strong {
@@ -831,6 +850,26 @@
 
 .guestOrderFollowup a:hover {
     text-decoration: underline;
+}
+
+.checkoutRedirectActions {
+    display: grid;
+    justify-items: center;
+    gap: 8px;
+    margin-top: 14px;
+}
+
+.checkoutRedirectActions[hidden] {
+    display: none;
+}
+
+.checkoutRedirectActions p {
+    color: var(--muted);
+    font-size: 0.72rem;
+}
+
+.checkoutRedirectActions .heroCta {
+    margin-top: 0;
 }
 
 .checkoutModalLater {

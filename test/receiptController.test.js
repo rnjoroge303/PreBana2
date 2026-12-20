@@ -69,3 +69,35 @@ test("receipt shows each redeemed M-Pesa transaction and returned change", () =>
     assert.match(html, /M-Pesa C2BTWO02<\/span><strong>KSh 100/);
     assert.match(html, /Change returned<\/span><strong>KSh 50/);
 });
+
+test("customer receipts itemize product sale savings and applied promo code", async () => {
+    const order = {
+        id: "PB-20261221-SALE01",
+        createdAt: "2026-12-21T00:00:00.000Z",
+        paymentStatus: "paid",
+        subtotal: 1000,
+        productDiscount: 200,
+        discount: 50,
+        promoCode: "SAVE5",
+        shippingFee: 100,
+        total: 850,
+        items: [{
+            name: "Lotion",
+            quantity: 2,
+            regularUnitPrice: 500,
+            unitPrice: 400,
+            regularLineTotal: 1000,
+            productDiscount: 200,
+            lineTotal: 800
+        }]
+    };
+
+    const html = buildThermalReceiptHtml(order);
+    assert.match(html, /Regular price: KSh 1,000 · Sale savings: KSh 200/);
+    assert.match(html, /Product sale savings<\/span><strong>- KSh 200/);
+    assert.match(html, /Promo code \(SAVE5\)<\/span><strong>- KSh 50/);
+    assert.match(html, /Total paid: KSh 850/);
+
+    const pdf = await buildThermalReceiptPdf(order);
+    assert.equal(pdf.subarray(0, 4).toString(), "%PDF");
+});

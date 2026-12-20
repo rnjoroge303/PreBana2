@@ -5,6 +5,7 @@ const productStore = require("../models/productStore");
 const categoryStore = require("../models/categoryStore");
 const { verifyRequestUser } = require("../middleware/auth");
 const { usesBlobStorage } = require("../db/storageMode");
+const { calculateProductPricing, validateSaleDiscount } = require("../services/productPricing");
 
 const uploadDirectory = path.join(__dirname, "..", "..", "public", "uploads", "products");
 const imageExtensions = {
@@ -29,7 +30,10 @@ function generateProductId(products = []){
 }
 
 async function readProducts(){
-    return productStore.readProducts();
+    return (await productStore.readProducts()).map((product) => ({
+        ...product,
+        ...calculateProductPricing(product)
+    }));
 }
 
 async function removeUploadedFiles(files){
@@ -206,13 +210,19 @@ function prepareStockItems(products, items){
 
     return {
         orderProducts,
-        itemsForOrder: orderProducts.map(({ product, quantity }) => ({
-            productId: product.id,
-            name: product.name,
-            quantity,
-            unitPrice: product.price,
-            lineTotal: product.price * quantity
-        }))
+        itemsForOrder: orderProducts.map(({ product, quantity }) => {
+            const pricing = calculateProductPricing(product);
+            return {
+                productId: product.id,
+                name: product.name,
+                quantity,
+                regularUnitPrice: product.price,
+                unitPrice: pricing.salePrice,
+                productDiscount: pricing.saleDiscountAmount * quantity,
+                regularLineTotal: product.price * quantity,
+                lineTotal: pricing.salePrice * quantity
+            };
+        })
     };
 }
 
@@ -306,6 +316,8 @@ async function validateProductFields(req, uploadedFiles){
         .map((item) => item.slice(0, 60));
     const description = String(req.body.description || "").trim();
     const price = Number(req.body.price);
+    const saleType = String(req.body.saleType || "none");
+    const saleValue = Number(req.body.saleValue || 0);
     const stock = Number(req.body.stock || 0);
     const imageUrls = normalizeImageUrls(req.body.imageUrls);
 
@@ -326,6 +338,10 @@ async function validateProductFields(req, uploadedFiles){
     }
     if (!Number.isFinite(price) || price <= 0){
         return { error: "Enter a price greater than zero." };
+    }
+    const saleDiscount = validateSaleDiscount(price, saleType, saleValue);
+    if (saleDiscount.error){
+        return { error: saleDiscount.error };
     }
     if (!Number.isInteger(stock) || stock < 0){
         return { error: "Stock must be a whole number of zero or more." };
@@ -359,6 +375,8 @@ async function validateProductFields(req, uploadedFiles){
             subcategory: subcategories[0] || "",
             description,
             price,
+            saleType: saleDiscount.saleType,
+            saleValue: saleDiscount.saleValue,
             stock,
             images: imageUrls.map((url) => ({ url, alt: name }))
         }
@@ -426,7 +444,7 @@ async function createProduct(req, res, next){
         productSaved = true;
         const savedProducts = await readProducts();
         return res.status(201).json({
-            product,
+            product: { ...product, ...calculateProductPricing(product) },
             productsCount,
             nextProductId: generateProductId(savedProducts)
         });
@@ -459,12 +477,58 @@ async function updateProduct(req, res, next){
             return res.status(404).json({ error: "Product not found." });
         }
         productSaved = true;
-        return res.json({ product: result.product, productsCount: result.productsCount });
+        return res.json({
+            product: { ...result.product, ...calculateProductPricing(result.product) },
+            productsCount: result.productsCount
+        });
     } catch(error){
         await removeUploadedFiles(uploadedFiles);
         if (!productSaved){
             await removeBlobImages(storedImages);
         }
+        return next(error);
+    }
+}
+
+async function updateBulkSaleDiscount(req, res, next){
+    try{
+        const productIds = [...new Set((Array.isArray(req.body?.productIds) ? req.body.productIds : [])
+            .map((id) => String(id).trim())
+            .filter(Boolean))];
+        const saleType = String(req.body?.saleType || "none");
+        const saleValue = Number(req.body?.saleValue || 0);
+        if (!productIds.length || productIds.length > 200){
+            return res.status(400).json({ error: "Select between 1 and 200 products." });
+        }
+        const result = await queueProductChange((products) => {
+            const selectedProducts = productIds.map((id) => products.find((product) => product.id === id));
+            if (selectedProducts.some((product) => !product)){
+                return { error: "One or more selected products could not be found.", skipWrite: true };
+            }
+            const normalizedDiscounts = selectedProducts.map((product) =>
+                validateSaleDiscount(product.price, saleType, saleValue)
+            );
+            const invalidDiscount = normalizedDiscounts.find((discount) => discount.error);
+            if (invalidDiscount){
+                return { error: invalidDiscount.error, skipWrite: true };
+            }
+            selectedProducts.forEach((product, index) => {
+                product.saleType = normalizedDiscounts[index].saleType;
+                product.saleValue = normalizedDiscounts[index].saleValue;
+                product.updatedAt = new Date().toISOString();
+            });
+            return { updatedProductIds: productIds };
+        });
+        if (result.error){
+            return res.status(400).json({ error: result.error });
+        }
+        return res.json({
+            products: result.products
+                .filter((product) => productIds.includes(product.id))
+                .map((product) => ({ ...product, ...calculateProductPricing(product) })),
+            productsCount: result.productsCount
+        });
+    } catch(error){
         return next(error);
     }
 }
@@ -493,5 +557,6 @@ module.exports = {
     restoreStockForOrder,
     showAdmin,
     showStore,
+    updateBulkSaleDiscount,
     updateProduct
 };

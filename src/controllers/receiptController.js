@@ -38,7 +38,11 @@ function buildThermalReceiptHtml(order, options = {}) {
     const paymentPhone = order.paymentPhone || order.customer?.phone || "—";
     const rows = items.map((item) => `
         <tr>
-            <td>${escapeHtml(item.name || "Product")} × ${Number(item.quantity || 0)}</td>
+            <td>${escapeHtml(item.name || "Product")} × ${Number(item.quantity || 0)}${
+                Number(item.productDiscount || 0) > 0
+                    ? `<small class="saleDetails">Regular price: ${formatCurrency(item.regularLineTotal ?? (Number(item.regularUnitPrice || item.unitPrice || 0) * Number(item.quantity || 0)))} · Sale savings: ${formatCurrency(item.productDiscount)}</small>`
+                    : ""
+            }</td>
             <td>${formatCurrency(item.lineTotal || 0)}</td>
         </tr>`).join("");
     const pdfUrl = options.pdfUrl || `/pre/orders/${encodeURIComponent(order.id)}/receipt.pdf`;
@@ -48,6 +52,9 @@ function buildThermalReceiptHtml(order, options = {}) {
     const customerLabel = options.customerLabel || "Customer page";
     const receiptTitle = options.receiptTitle || "Customer receipt";
     const totalLabel = order.paymentStatus === "paid" ? "Total paid" : "Order total";
+    const productDiscount = Number(order.productDiscount || 0);
+    const promoDiscount = Number(order.discount || 0);
+    const promoLabel = order.promoCode ? `Promo code (${order.promoCode})` : "Promo discount";
     const isShopPickup = order.fulfillmentType === "shop_pickup";
     const c2bAmount = Number(order.paymentBreakdown?.c2bAmount ?? (order.mpesa?.c2bAmount || 0));
     const cashAmount = Number(order.paymentBreakdown?.cashAmount ?? 0);
@@ -90,6 +97,7 @@ function buildThermalReceiptHtml(order, options = {}) {
     table { width: 100%; margin-top: 8px; border-collapse: collapse; font-size: 12px; }
     td { padding: 5px 0; vertical-align: top; }
     td:first-child { overflow-wrap: anywhere; }
+    .saleDetails { display: block; margin-top: 3px; color: #5f6b78; font-size: 10px; }
     td:last-child { text-align: right; white-space: nowrap; }
     .total { margin-top: 12px; border-top: 1px solid #222; padding-top: 8px; font-size: 16px; font-weight: bold; text-align: right; }
     .actions { display: flex; justify-content: center; gap: 8px; margin: 14px auto; }
@@ -124,6 +132,8 @@ function buildThermalReceiptHtml(order, options = {}) {
         : `<div class="line"><span>Location</span><span>${escapeHtml(order.customer?.address || "—")}</span></div>
     <div class="line"><span>County</span><span>${escapeHtml(order.shippingCounty || order.customer?.county || "—")}</span></div>`}
     <div class="line"><span>Subtotal</span><span>${formatCurrency(order.subtotal ?? order.total)}</span></div>
+    ${productDiscount > 0 ? `<div class="line"><span>Product sale savings</span><strong>- ${formatCurrency(productDiscount)}</strong></div>` : ""}
+    ${promoDiscount > 0 ? `<div class="line"><span>${escapeHtml(promoLabel)}</span><strong>- ${formatCurrency(promoDiscount)}</strong></div>` : ""}
     <div class="line"><span>Shipping fee</span><span>${formatCurrency(order.shippingFee || 0)}</span></div>
     <p class="section">Items</p>
     <table><tbody>${rows || "<tr><td>No items listed</td><td></td></tr>"}</tbody></table>
@@ -186,6 +196,9 @@ function buildThermalReceiptPdf(order, options = {}) {
         }
     };
     const items = Array.isArray(order.items) ? order.items : [];
+    const productDiscount = Number(order.productDiscount || 0);
+    const promoDiscount = Number(order.discount || 0);
+    const promoLabel = order.promoCode ? `Promo code (${order.promoCode})` : "Promo discount";
     const paymentPhone = order.paymentPhone || order.customer?.phone || "—";
     const receiptCode = order.mpesa?.receipt || order.paymentReference || "—";
     const isShopPickup = order.fulfillmentType === "shop_pickup";
@@ -235,11 +248,19 @@ function buildThermalReceiptPdf(order, options = {}) {
         addLine(`County: ${order.shippingCounty || order.customer?.county || "—"}`);
     }
     addLine(`Subtotal: ${formatCurrency(order.subtotal ?? order.total)}`);
+    if (productDiscount > 0) addLine(`Product sale savings: - ${formatCurrency(productDiscount)}`);
+    if (promoDiscount > 0) addLine(`${promoLabel}: - ${formatCurrency(promoDiscount)}`);
     addLine(`Shipping fee: ${formatCurrency(order.shippingFee || 0)}`);
     addLine("--------------------------------------");
     addLine("ITEMS", { bold: true, size: 9, gap: 2 });
     items.forEach((item) => {
         addLine(`${item.name || "Product"} x${Number(item.quantity || 0)}`);
+        const itemDiscount = Number(item.productDiscount || 0);
+        if (itemDiscount > 0){
+            const regularLineTotal = item.regularLineTotal
+                ?? Number(item.regularUnitPrice || item.unitPrice || 0) * Number(item.quantity || 0);
+            addLine(`Regular: ${formatCurrency(regularLineTotal)}; sale saved: ${formatCurrency(itemDiscount)}`);
+        }
         addLine(formatCurrency(item.lineTotal || 0), { gap: 5 });
     });
     addLine("--------------------------------------");

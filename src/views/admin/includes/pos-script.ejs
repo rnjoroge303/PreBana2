@@ -29,6 +29,7 @@
         const c2bPaymentRows = document.getElementById("receivedC2bPaymentRows");
         const c2bPaymentsFeedback = document.getElementById("receivedC2bPaymentsFeedback");
         const c2bPaymentsRefresh = document.getElementById("refreshC2bPayments");
+        const c2bPaymentsSync = document.getElementById("syncC2bPayments");
         const c2bPaymentsClear = document.getElementById("clearC2bPaymentSearch");
         const c2bPaymentsLoadMore = document.getElementById("loadMoreC2bPayments");
         const productData = document.getElementById("posProductData");
@@ -274,10 +275,11 @@
         }
 
         async function loadC2bPayments(append = false){
-            if (c2bPaymentsLoading) return;
+            if (c2bPaymentsLoading) return false;
             c2bPaymentsLoading = true;
             const page = append ? c2bPaymentsPage + 1 : 1;
             c2bPaymentsRefresh.disabled = true;
+            c2bPaymentsSync.disabled = true;
             c2bPaymentsLoadMore.disabled = true;
             c2bPaymentsFeedback.textContent = "Loading received payments...";
             c2bPaymentsFeedback.classList.remove("formFeedbackError");
@@ -307,12 +309,15 @@
                 c2bPaymentsFeedback.textContent = result.payments.length
                     ? `Loaded ${result.payments.length} payment${result.payments.length === 1 ? "" : "s"}.`
                     : "No additional payments found.";
+                return true;
             } catch(error){
                 c2bPaymentsFeedback.textContent = error.message;
                 c2bPaymentsFeedback.classList.add("formFeedbackError");
+                return false;
             } finally{
                 c2bPaymentsLoading = false;
                 c2bPaymentsRefresh.disabled = false;
+                c2bPaymentsSync.disabled = false;
                 c2bPaymentsLoadMore.disabled = false;
             }
         }
@@ -322,6 +327,24 @@
             loadC2bPayments();
         });
         c2bPaymentsRefresh.addEventListener("click", () => loadC2bPayments());
+        c2bPaymentsSync.addEventListener("click", async () => {
+            c2bPaymentsSync.disabled = true;
+            c2bPaymentsFeedback.textContent = "Syncing Paybill/Till transactions from Safaricom...";
+            c2bPaymentsFeedback.classList.remove("formFeedbackError");
+            try{
+                const response = await fetch(`${posWorkspaceBase}/payments/pull-sync`, { method: "POST" });
+                const result = await response.json();
+                if (!response.ok) throw new Error(result.error || "Paybill/Till payments could not be synchronized.");
+                if (await loadC2bPayments()){
+                    c2bPaymentsFeedback.textContent = `Sync complete: ${result.saved} new payment(s), ${result.duplicate} already recorded. Checked ${result.checked} transaction(s) from the last 48 hours.`;
+                }
+            } catch(error){
+                c2bPaymentsFeedback.textContent = error.message;
+                c2bPaymentsFeedback.classList.add("formFeedbackError");
+            } finally{
+                c2bPaymentsSync.disabled = false;
+            }
+        });
         c2bPaymentsClear.addEventListener("click", () => {
             c2bPaymentsSearchForm.reset();
             loadC2bPayments();

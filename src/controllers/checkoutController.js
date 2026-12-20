@@ -537,13 +537,15 @@ async function placeOrder(req, res, next) {
         }
         const items = stockCheck.itemsForOrder;
         const shippingRates = await shippingStore.readRates();
-        const subtotal = items.reduce((sum, item) => sum + item.lineTotal, 0);
+        const subtotal = items.reduce((sum, item) => sum + (item.regularLineTotal ?? item.lineTotal), 0);
+        const productDiscount = items.reduce((sum, item) => sum + Number(item.productDiscount || 0), 0);
+        const saleSubtotal = items.reduce((sum, item) => sum + item.lineTotal, 0);
         const shippingFee = isShopPickup ? 0 : Number(shippingRates[county] || 0);
         const promoCode = String(req.body.promoCode || "").trim().toUpperCase();
         let discount = 0;
         let validatedPromoCode = "";
         if (promoCode){
-            const promotion = await commerceStore.validatePromotion(promoCode, subtotal);
+            const promotion = await commerceStore.validatePromotion(promoCode, saleSubtotal);
             if (!promotion.valid) return res.status(400).json({ error: promotion.message });
             discount = promotion.discount;
             validatedPromoCode = promotion.code;
@@ -562,12 +564,13 @@ async function placeOrder(req, res, next) {
             paymentPhone,
             items,
             subtotal,
+            productDiscount,
             discount,
             promoCode: validatedPromoCode,
             shippingFee,
             fulfillmentType,
             shippingCounty: isShopPickup ? "" : county,
-            total: Math.max(0, subtotal - discount) + shippingFee,
+            total: Math.max(0, saleSubtotal - discount) + shippingFee,
             note,
             status: "received",
             paymentStatus: "pending",

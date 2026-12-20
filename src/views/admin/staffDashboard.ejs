@@ -90,6 +90,16 @@
                                     <label class="fieldLabel">Price (KSh)
                                         <input class="formControl" name="price" type="number" min="1" step="1" required>
                                     </label>
+                                    <label class="fieldLabel">Product sale discount
+                                        <select class="formControl" name="saleType">
+                                            <option value="none">No sale</option>
+                                            <option value="percent">Percentage off</option>
+                                            <option value="fixed">Fixed amount off (KSh)</option>
+                                        </select>
+                                    </label>
+                                    <label class="fieldLabel">Discount value
+                                        <input class="formControl" name="saleValue" type="number" min="0" step="1" value="0">
+                                    </label>
                                     <label class="fieldLabel">Available stock
                                         <input class="formControl" name="stock" type="number" min="0" step="1" value="0" required>
                                     </label>
@@ -118,7 +128,7 @@
                                             <tr>
                                                 <td><strong><%= product.name %></strong><small><%= product.id %></small></td>
                                                 <td><%= product.category %></td>
-                                                <td>KSh <%= Number(product.price).toLocaleString("en-KE") %></td>
+                                                <td><% if (product.saleDiscountAmount > 0) { %><del>KSh <%= Number(product.price).toLocaleString("en-KE") %></del><strong class="productSalePrice">KSh <%= Number(product.salePrice).toLocaleString("en-KE") %></strong><% } else { %>KSh <%= Number(product.price).toLocaleString("en-KE") %><% } %></td>
                                                 <td><%= product.stock %></td>
                                                 <% if (operator.permissions.includes("products_edit")) { %>
                                                     <td><button class="rowAction" type="button" data-staff-edit-product data-product="<%= JSON.stringify(product) %>">Edit</button></td>
@@ -270,6 +280,8 @@
                         ? product.subcategories
                         : (product.subcategory ? [product.subcategory] : []));
                     productForm.elements.price.value = product.price;
+                    productForm.elements.saleType.value = product.saleType || "none";
+                    productForm.elements.saleValue.value = product.saleValue || 0;
                     productForm.elements.stock.value = product.stock;
                     productForm.elements.description.value = product.description || "";
                     productForm.elements.imageUrls.value = (product.images || [])

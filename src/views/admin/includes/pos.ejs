@@ -2,7 +2,7 @@
     <div>
         <p class="panelEyebrow">IN-STORE SALES</p>
         <h2>Point of sale</h2>
-        <p class="panelDescription">Build a walk-in sale, take cash, send an M-Pesa prompt, or match an existing Paybill/Till payment using the payer phone.</p>
+        <p class="panelDescription">Record cash sales with a customer name, send an M-Pesa prompt, or match a Paybill/Till payment by its receipt code.</p>
     </div>
 </div>
 <div class="posLayout">
@@ -15,8 +15,8 @@
             <label class="posField posProductField">Product
                 <select id="posProductSelect">
                     <% products.forEach((product)=> { %>
-                        <option value="<%= product.id %>" data-stock="<%= product.stock %>" data-price="<%= product.price %>" <%= Number(product.stock) < 1 ? "disabled" : "" %>>
-                            <%= product.name %> · KSh <%= Number(product.price).toLocaleString("en-KE") %> · <%= product.stock %> in stock
+                        <option value="<%= product.id %>" data-stock="<%= product.stock %>" data-price="<%= product.salePrice ?? product.price %>" <%= Number(product.stock) < 1 ? "disabled" : "" %>>
+                            <%= product.name %> · KSh <%= Number(product.salePrice ?? product.price).toLocaleString("en-KE") %><%= product.saleDiscountAmount > 0 ? ` (was KSh ${Number(product.price).toLocaleString("en-KE")})` : "" %> · <%= product.stock %> in stock
                         </option>
                     <% }); %>
                 </select>
@@ -37,7 +37,7 @@
     <section class="adminCard posPayment" aria-labelledby="posPaymentTitle">
         <h3 id="posPaymentTitle">Take payment</h3>
         <form id="posSaleForm">
-            <label class="posField">Customer name (optional)
+            <label class="posField">Customer name (shown on receipt, optional)
                 <input name="customerName" type="text" maxlength="100" placeholder="Walk-in customer">
             </label>
             <label class="posField">Customer phone (optional)
@@ -47,13 +47,13 @@
                 <select name="paymentMethod" id="posPaymentMethod">
                     <option value="cash">Cash</option>
                     <option value="mpesa">M-Pesa prompt</option>
-                    <option value="mpesa_manual">Already paid by M-Pesa</option>
+                    <option value="mpesa_manual">Paybill / Till - enter receipt code</option>
                 </select>
             </label>
             <label class="posField" id="posC2bLookupTypeField" hidden>Find payment by
                 <select name="c2bLookupType" id="posC2bLookupType">
-                    <option value="phone">Payer phone number</option>
                     <option value="receipt">M-Pesa receipt code</option>
+                    <option value="phone">Payer phone number</option>
                 </select>
             </label>
             <label class="posField" id="posMpesaPhoneField" hidden>Payer phone number
@@ -91,9 +91,12 @@
     <div class="tableToolbar">
         <div>
             <h3 id="receivedC2bPaymentsTitle">Received M-Pesa payments</h3>
-            <p>Website/STK and Paybill/Till payments received by the shop. Newest payments appear first.</p>
+            <p>Paybill/Till payments received by the shop. Sync recent Safaricom payments here, then match the receipt code to this sale.</p>
         </div>
-        <button class="secondaryAction" id="refreshC2bPayments" type="button">Refresh</button>
+        <div class="receivedC2bPaymentActions">
+            <button class="secondaryAction" id="syncC2bPayments" type="button">Sync Paybill now</button>
+            <button class="secondaryAction" id="refreshC2bPayments" type="button">Refresh list</button>
+        </div>
     </div>
     <form id="receivedC2bPaymentsSearchForm" class="receivedC2bPaymentsSearch">
         <label class="posField">Search by payer phone or transaction code
@@ -115,5 +118,5 @@
     <p class="formFeedback" id="receivedC2bPaymentsFeedback" role="status" aria-live="polite"></p>
     <button class="secondaryAction" id="loadMoreC2bPayments" type="button" hidden>Load older payments</button>
 </section>
-<div id="posProductData" hidden data-products="<%= JSON.stringify(products.map(({ id, name, price, stock }) => ({ id, name, price: Number(price), stock: Number(stock) }))) %>"></div>
+<div id="posProductData" hidden data-products="<%= JSON.stringify(products.map(({ id, name, price, salePrice, stock }) => ({ id, name, price: Number(salePrice ?? price), stock: Number(stock) }))) %>"></div>
 <%- include("pos-script") %>
