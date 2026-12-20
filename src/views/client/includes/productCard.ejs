@@ -1,7 +1,7 @@
 <% const productImages = Array.isArray(product.images) ? product.images : []; %>
 <% const categoryNames = (typeof categories !== "undefined" ? Object.fromEntries(categories.map((entry) => [entry.id, entry.name])) : {}); %>
 <div class="category-section">
-    <article class="product" data-product-id="<%= product.id %>" data-category="<%= product.category %>" data-stock="<%= Number(product.stock) %>">
+    <article class="product" data-product-id="<%= product.id %>" data-category="<%= product.category %>" data-subcategories="<%= (Array.isArray(product.subcategories) ? product.subcategories : (product.subcategory ? [product.subcategory] : [])).join('|') %>" data-stock="<%= Number(product.stock) %>">
         <div class="productMedia">
             <% if (productImages.length) { %>
                 <div class="productGallery" data-gallery-images="<%= JSON.stringify(productImages) %>">

@@ -835,3 +835,38 @@
         padding: 25px 18px;
     }
 }
+
+.checkoutPage,
+.ordersPage {
+    --rose: #EC2F89;
+    --rose-soft: #fde7f2;
+    --rose-pale: #fff1f7;
+}
+.checkoutBack:hover,
+.checkoutSectionHeading>span,
+.fulfillmentChoice:has(input:checked),
+.paymentPhoneChoice:has(input:checked),
+.orderReference strong,
+.orderHistoryStatus.isPaid {
+    color: #EC2F89;
+}
+.fulfillmentChoice:has(input:checked),
+.paymentPhoneChoice:has(input:checked),
+.manualPaymentSticker {
+    border-color: #EC2F89;
+}
+.placeOrderButton,
+.heroCta,
+.promoCodeField button,
+.addressForm button,
+.orderPaymentForm button {
+    border-color: #EC2F89;
+    background: #EC2F89;
+}
+.placeOrderButton:hover,
+.heroCta:hover,
+.promoCodeField button:hover,
+.addressForm button:hover,
+.orderPaymentForm button:hover {
+    background: #c51f70;
+}

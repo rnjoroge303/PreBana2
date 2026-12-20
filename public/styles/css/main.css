@@ -207,16 +207,16 @@ body{
 }
 
 :root{
-    --ink: #4a2633;
-    --ink-soft: #76515f;
-    --muted: #987985;
-    --paper: #fff8fb;
+    --ink: #24252a;
+    --ink-soft: #57545a;
+    --muted: #77717a;
+    --paper: #fffafb;
     --white: #ffffff;
-    --rose: #ad5b78;
-    --rose-soft: #f5e1e9;
-    --rose-pale: #fdf2f6;
-    --line: #efd4df;
-    --leaf: #ad5b78;
+    --rose: #EC2F89;
+    --rose-soft: #fde7f2;
+    --rose-pale: #fff1f7;
+    --line: #f2c4d8;
+    --leaf: #EC2F89;
 }
 html{
     scroll-behavior: smooth;
@@ -1212,4 +1212,69 @@ a{
     .orderPaymentForm{
         grid-template-columns: 1fr;
     }
+}
+
+/* Hot Pink storefront theme */
+.categoryNavGroup {
+    display: grid;
+    gap: 3px;
+}
+.categoryNavGroup .cg {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+.categoryNavGroup .cg small {
+    display: grid;
+    min-width: 20px;
+    height: 20px;
+    place-items: center;
+    border-radius: 10px;
+    background: #fff1f7;
+    color: #EC2F89;
+    font-size: 0.68rem;
+}
+.categoryNavGroup .cg[aria-pressed="true"] small {
+    background: rgb(255 255 255 / 25%);
+    color: #fff;
+}
+.subcg {
+    width: calc(100% - 18px);
+    min-height: 34px;
+    margin-left: 18px;
+    padding: 7px 10px 7px 14px;
+    border: 0;
+    border-left: 1px solid #e8c3d4;
+    border-radius: 0;
+    background: transparent;
+    color: #77717a;
+    font: inherit;
+    font-size: 0.72rem;
+    text-align: left;
+    cursor: pointer;
+}
+.subcg:hover,
+.subcg[aria-pressed="true"] {
+    border-left-color: #EC2F89;
+    color: #EC2F89;
+    font-weight: 700;
+}
+.cg:hover,
+.cg:focus-visible,
+.cg[aria-pressed="true"] {
+    background-color: #EC2F89;
+    color: #fff;
+}
+.searchBox:focus-within,
+.filterBox select:focus-visible,
+.navAction:focus-visible {
+    border-color: #EC2F89;
+    box-shadow: 0 0 0 3px rgb(236 47 137 / 12%);
+}
+.cartCount,
+.navAction:hover,
+.heroCta,
+.addToBag,
+.wishlist[aria-pressed="true"] {
+    background-color: #EC2F89;
 }

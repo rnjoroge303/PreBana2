@@ -31,7 +31,12 @@
             <nav class="cgs" aria-label="Product categories">
                 <button class="cg" type="button" data-category="all" aria-pressed="true">All products</button>
                 <% (typeof categories !== "undefined" ? categories : []).forEach((category) => { %>
-                    <button class="cg" type="button" data-category="<%= category.id %>" aria-pressed="false"><%= category.name %></button>
+                    <div class="categoryNavGroup">
+                        <button class="cg" type="button" data-category="<%= category.id %>" aria-pressed="false"><span><%= category.name %></span><% if (category.subcategories?.length) { %><small><%= category.subcategories.length %></small><% } %></button>
+                        <% (category.subcategories || []).forEach((subcategory) => { %>
+                            <button class="subcg" type="button" data-subcategory="<%= subcategory %>" aria-pressed="false"><%= subcategory %></button>
+                        <% }); %>
+                    </div>
                 <% }); %>
             </nav>
             <div class="sidebarNote">
@@ -164,6 +169,7 @@
         const categoryFilter = document.getElementById("filterCategory");
         const categoryTitle = document.getElementById("categoryTitle");
         const categoryButtons = document.querySelectorAll(".cg[data-category]");
+        const subcategoryButtons = document.querySelectorAll(".subcg[data-subcategory]");
         const productSections = document.querySelectorAll(".category-section");
         const productCount = document.getElementById("productCount");
         const emptyState = document.getElementById("emptyState");
@@ -174,6 +180,7 @@
         const cartStorageKey = "prebanaCart";
         let cartItems = [];
         let toastTimer;
+        let selectedSubcategory = "";
         try {
             const savedCart = JSON.parse(window.localStorage.getItem(cartStorageKey) || "[]");
             cartItems = Array.isArray(savedCart) ? savedCart.filter((item) => item.productId && Number.isInteger(item.quantity) && item.quantity > 0) : [];
@@ -200,6 +207,12 @@
             categoryButtons.forEach((button) => {
                 button.setAttribute("aria-pressed", String(button.dataset.category === category));
             });
+            subcategoryButtons.forEach((button) => {
+                button.setAttribute("aria-pressed", String(button.dataset.subcategory === selectedSubcategory));
+            });
+            if (selectedSubcategory){
+                categoryTitle.textContent = selectedSubcategory;
+            }
 
             let visibleCount = 0;
             productSections.forEach((section) => {
@@ -209,9 +222,12 @@
                 products.forEach((product) => {
                     const matchesQuery = product.textContent.toLowerCase().includes(query);
                     const matchesCategory = category === "all" || product.dataset.category === category;
-                    product.hidden = !matchesQuery || !matchesCategory;
-                    hasVisibleProduct ||= matchesQuery && matchesCategory;
-                    visibleCount += matchesQuery && matchesCategory ? 1 : 0;
+                    const subcategories = (product.dataset.subcategories || "").split("|").filter(Boolean);
+                    const matchesSubcategory = !selectedSubcategory || subcategories.includes(selectedSubcategory);
+                    const matches = matchesQuery && matchesCategory && matchesSubcategory;
+                    product.hidden = !matches;
+                    hasVisibleProduct ||= matches;
+                    visibleCount += matches ? 1 : 0;
                 });
 
                 section.hidden = !hasVisibleProduct;
@@ -258,16 +274,28 @@
 
         searchInput.addEventListener("input", () => {
             categoryFilter.value = "all";
+            selectedSubcategory = "";
             filterProducts();
         });
         categoryFilter.addEventListener("change", () => {
             searchInput.value = "";
+            selectedSubcategory = "";
             filterProducts();
         });
         categoryButtons.forEach((button) => {
             button.addEventListener("click", () => {
                 searchInput.value = "";
+                selectedSubcategory = "";
                 categoryFilter.value = button.dataset.category;
+                filterProducts();
+            });
+        });
+        subcategoryButtons.forEach((button) => {
+            button.addEventListener("click", () => {
+                searchInput.value = "";
+                selectedSubcategory = button.dataset.subcategory;
+                const parentCategory = button.closest(".categoryNavGroup")?.querySelector(".cg[data-category]");
+                if (parentCategory) categoryFilter.value = parentCategory.dataset.category;
                 filterProducts();
             });
         });

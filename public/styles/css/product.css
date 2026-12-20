@@ -1,6 +1,6 @@
 :root{
-    --product-pink: #b96883;
-    --product-pale-pink: #fdf2f6;
+    --product-pink: #EC2F89;
+    --product-pale-pink: #fff1f7;
 }
 .product{
     width: 20em;
@@ -371,4 +371,28 @@
     .addToBag{
         width: 100%;
     }
+}
+
+.productBadge,
+.productCategory,
+.pprice,
+.productReviews summary {
+    color: #EC2F89;
+}
+.productBadge {
+    background: rgb(236 47 137 / 10%);
+}
+.wishlist:hover,
+.wishlist[aria-pressed="true"] {
+    color: #EC2F89;
+}
+.addToBag,
+.reviewForm button {
+    border-color: #EC2F89;
+    background: #EC2F89;
+}
+.addToBag:hover,
+.reviewForm button:hover {
+    border-color: #c51f70;
+    background: #c51f70;
 }

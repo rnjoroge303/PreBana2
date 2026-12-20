@@ -2907,3 +2907,114 @@ a {
         width: 100%;
     }
 }
+
+/* Shared Hot Pink project theme */
+:root {
+    --admin-green: #EC2F89;
+    --admin-green-soft: #fde7f2;
+    --admin-paper: #fffafd;
+    --admin-rose: #EC2F89;
+    --admin-rose-soft: #fff1f7;
+    --admin-line: #f0c8d9;
+}
+
+.adminSidebar {
+    border-right-color: #bd1f65;
+    background: #be1f68;
+}
+
+.navCaption,
+.adminNavLink,
+.sidebarBottom,
+.sidebarBottom .storeLink,
+.adminProfile small,
+.adminStatus {
+    color: #fdeaf3;
+}
+
+.adminNavLink:hover,
+.adminNavLink[aria-current="page"] {
+    background: #9d1955;
+    color: #fff;
+}
+
+.adminNavLink[aria-current="page"] {
+    box-shadow: inset 3px 0 #ffd2e7;
+}
+
+.storeLink:hover,
+.adminProfileButton:hover {
+    background: #a91d5d;
+}
+
+.adminProfile {
+    border-top-color: rgb(255 255 255 / 18%);
+}
+
+.profileAvatar,
+.metricIconRose,
+.metricIconGreen,
+.navCount,
+.liveDot,
+.tableStatus>span {
+    background: #EC2F89;
+}
+
+.profileAvatar,
+.metricIconGreen,
+.navCount {
+    color: #fff;
+}
+
+.adminNavLink:hover .navCount,
+.adminNavLink[aria-current="page"] .navCount {
+    background: #ffd2e7;
+    color: #9d1955;
+}
+
+.primaryAction {
+    border-color: #EC2F89;
+    background: #EC2F89;
+}
+
+.primaryAction:hover {
+    background: #c51f70;
+}
+
+.secondaryAction:hover,
+.rowAction:hover,
+.cancelEditButton:hover {
+    border-color: #EC2F89;
+    background: #fff1f7;
+}
+
+.formControl:focus,
+.posField input:focus,
+.posField select:focus,
+.posField textarea:focus {
+    border-color: #EC2F89;
+    box-shadow: 0 0 0 3px rgb(236 47 137 / 12%);
+}
+
+.pageEyebrow,
+.panelEyebrow,
+.requiredNote>span,
+.metricPositive,
+.reportChange,
+.catalogFeedback,
+.rowActionDanger,
+.categoryFields .fieldLabel,
+.categorySlug {
+    color: #EC2F89;
+}
+
+.statusPill,
+.statusPaid {
+    background: #fff1f7;
+    color: #a91d5d;
+}
+
+.statusPending {
+    background: #fff7dc;
+    color: #8d5b16;
+}
