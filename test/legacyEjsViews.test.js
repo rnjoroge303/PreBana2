@@ -61,6 +61,18 @@ test("checkout shows the order number while the M-Pesa prompt is pending", async
     assert.match(html, /Safaricom's PIN screen may show only the amount and payee/);
 });
 
+test("storefront hero keeps product copy visible and shows the full product image", async () => {
+    const styles = await fs.readFile(path.join(__dirname, "..", "public", "styles", "css", "main.css"), "utf8");
+    const heroRule = styles.match(/\.hero\{[^}]*\}/)?.[0] || "";
+    const heroImageRule = styles.match(/\.heroVisual > img\{[^}]*\}/)?.[0] || "";
+
+    assert.match(heroRule, /min-height:\s*330px/);
+    assert.doesNotMatch(heroRule, /max-height/);
+    assert.match(styles, /\.hero h1\{[^}]*-webkit-line-clamp:\s*2/s);
+    assert.match(styles, /\.heroDescription\{[^}]*-webkit-line-clamp:\s*2/s);
+    assert.match(heroImageRule, /object-fit:\s*contain/);
+});
+
 test("admin product image paths bypass browser URL validation", async () => {
     const formHtml = await ejs.renderFile(path.join(viewsDirectory, "admin", "includes", "product.ejs"), {
         productId: "PB-TEST-1"
