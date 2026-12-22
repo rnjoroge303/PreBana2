@@ -209,8 +209,8 @@ test("admin and staff order panels offer payment verification outcomes for submi
     assert.match(staffHtml, /M-Pesa code: QGH7X2ABC1/);
     assert.match(adminHtml, /data-whatsapp-receipt data-order-id="PAID-ORDER"/);
     assert.match(staffHtml, /data-staff-whatsapp-receipt data-order-id="PAID-ORDER"/);
-    assert.match(adminHtml, /https:\/\/wa\.me\/\$\{phone\}\?text=\$\{encodeURIComponent\(message\)\}/);
-    assert.match(staffHtml, /https:\/\/wa\.me\/\$\{phone\}\?text=\$\{encodeURIComponent\(message\)\}/);
+    assert.match(adminHtml, /https:\/\/api\.whatsapp\.com\/send\/\?phone=\$\{phone\}&text=\$\{encodeURIComponent\(message\)\}&type=phone_number&app_absent=0/);
+    assert.match(staffHtml, /https:\/\/api\.whatsapp\.com\/send\/\?phone=\$\{phone\}&text=\$\{encodeURIComponent\(message\)\}&type=phone_number&app_absent=0/);
 });
 
 test("POS presents receipt links as visible receipt buttons", async () => {

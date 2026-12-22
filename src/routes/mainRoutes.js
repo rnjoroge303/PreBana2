@@ -170,6 +170,9 @@ router.post('/orders/:id/mpesa-confirmation', attachOptionalClient, async (req, 
         ) {
             return res.status(400).json({ error: error.message });
         }
+        if (error.message === 'This M-Pesa transaction code has already been redeemed.') {
+            return res.status(409).json({ error: error.message });
+        }
         return next(error);
     }
 });
@@ -262,6 +265,9 @@ router.post('/staff/orders/:id/payment', requireRole('staff'), requirePermission
         return res.json({ success: true, order });
     } catch (error) {
         if (error.message === 'Order not found.') return res.status(404).json({ error: 'Order not found.' });
+        if (error.message === 'This M-Pesa transaction code has already been redeemed.') {
+            return res.status(409).json({ error: error.message });
+        }
         return next(error);
     }
 });
@@ -632,6 +638,9 @@ router.post('/admin/orders/:id/payment', requireRole('admin'), async (req, res, 
     } catch (error) {
         if (error.message === 'Order not found.') {
             return res.status(404).json({ error: 'Order not found.' });
+        }
+        if (error.message === 'This M-Pesa transaction code has already been redeemed.') {
+            return res.status(409).json({ error: error.message });
         }
         return next(error);
     }

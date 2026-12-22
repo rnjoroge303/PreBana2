@@ -57,6 +57,60 @@ async function findPayment(receipt){
     return collection.findOne({ _id: normalizeReceipt(receipt) });
 }
 
+async function redeemVerifiedPayment(receipt, amount, orderId){
+    const normalizedReceipt = normalizeReceipt(receipt);
+    const expectedAmount = Number(amount);
+    const redeemedBy = String(orderId || "").trim();
+    if (!/^[A-Z0-9]{6,20}$/.test(normalizedReceipt)
+        || !Number.isFinite(expectedAmount)
+        || expectedAmount <= 0
+        || !redeemedBy){
+        throw new Error("A valid M-Pesa transaction code and positive order amount are required.");
+    }
+
+    const collection = await getPaymentsCollection();
+    const redeemedAt = new Date().toISOString();
+    const result = await collection.updateOne({
+        _id: normalizedReceipt,
+        redeemedAt: null
+    }, {
+        $set: { redeemedAt, redeemedBy }
+    });
+    if (result.matchedCount){
+        return collection.findOne({ _id: normalizedReceipt });
+    }
+
+    const existing = await collection.findOne({ _id: normalizedReceipt });
+    if (existing){
+        if (existing.redeemedBy === redeemedBy){
+            return existing;
+        }
+        throw new Error("This M-Pesa transaction code has already been redeemed.");
+    }
+
+    const payment = {
+        _id: normalizedReceipt,
+        receipt: normalizedReceipt,
+        phone: null,
+        amount: expectedAmount,
+        source: "manual",
+        accountReference: null,
+        payerName: null,
+        paidAt: redeemedAt,
+        redeemedAt,
+        redeemedBy
+    };
+    try {
+        await collection.insertOne(payment);
+        return payment;
+    } catch (error) {
+        if (error.code !== 11000) throw error;
+        const duplicate = await collection.findOne({ _id: normalizedReceipt });
+        if (duplicate?.redeemedBy === redeemedBy) return duplicate;
+        throw new Error("This M-Pesa transaction code has already been redeemed.");
+    }
+}
+
 async function redeemPayment(receipt, phone, amount, orderId){
     const normalizedReceipt = normalizeReceipt(receipt);
     const normalizedPhone = normalizePhone(phone);
@@ -142,5 +196,6 @@ module.exports = {
     recordPayment,
     redeemPayment,
     redeemPaymentByReceipt,
+    redeemVerifiedPayment,
     releasePayment
 };

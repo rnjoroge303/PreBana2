@@ -120,6 +120,28 @@ test("C2B payments can be located and redeemed once by receipt without a phone",
     }
 });
 
+test("staff-confirmed C2B payments are also reserved against POS redemption", async () => {
+    const dependencies = installPaymentStores();
+    try{
+        const { c2bPaymentStore: store, collections } = dependencies;
+        await store.recordPayment({
+            receipt: "C2BSTAFF01",
+            phone: "0712345678",
+            amount: 250
+        });
+
+        const redeemed = await store.redeemPaymentForOrder("C2BSTAFF01", "online-order-1");
+        assert.equal(redeemed.redeemedBy, "online-order-1");
+        assert.equal(
+            (await collections.get("mpesaPayments").findOne({ _id: "C2BSTAFF01" })).redeemedBy,
+            "online-order-1"
+        );
+        assert.equal(await store.redeemPaymentByReceipt("C2BSTAFF01", 250, "pos-sale-1"), null);
+    } finally{
+        dependencies.restore();
+    }
+});
+
 test("C2B phone lookup matches a stored MSISDN hash and duplicate callbacks preserve redemption", async () => {
     const dependencies = installPaymentStores();
     try{

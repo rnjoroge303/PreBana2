@@ -6,15 +6,20 @@ test("checkout keeps stock unchanged until payment is confirmed and deducts once
     const productPath = require.resolve("../src/controllers/productController");
     const orderStorePath = require.resolve("../src/models/orderStore");
     const shippingStorePath = require.resolve("../src/models/shippingStore");
+    const paymentStorePath = require.resolve("../src/models/paymentStore");
+    const c2bPaymentStorePath = require.resolve("../src/models/c2bPaymentStore");
     const previousModules = new Map([
         [checkoutPath, require.cache[checkoutPath]],
         [productPath, require.cache[productPath]],
         [orderStorePath, require.cache[orderStorePath]],
-        [shippingStorePath, require.cache[shippingStorePath]]
+        [shippingStorePath, require.cache[shippingStorePath]],
+        [paymentStorePath, require.cache[paymentStorePath]],
+        [c2bPaymentStorePath, require.cache[c2bPaymentStorePath]]
     ]);
     const products = [{ id: "PB-TEST-1", name: "Test lotion", price: 10, stock: 5 }];
     const orders = new Map();
     const inventoryOperations = new Map();
+    const payments = new Map();
     const productController = {
         async checkStock(items) {
             const product = products.find((entry) => entry.id === items[0].productId);
@@ -84,6 +89,41 @@ test("checkout keeps stock unchanged until payment is confirmed and deducts once
             return order;
         }
     };
+    const paymentStore = {
+        async findPayment(receipt) {
+            return payments.get(String(receipt).toUpperCase()) || null;
+        },
+        async redeemVerifiedPayment(receipt, amount, orderId) {
+            const normalizedReceipt = String(receipt).toUpperCase();
+            const payment = payments.get(normalizedReceipt);
+            if (payment?.redeemedAt && payment.redeemedBy !== orderId) {
+                throw new Error("This M-Pesa transaction code has already been redeemed.");
+            }
+            const saved = payment || {
+                receipt: normalizedReceipt,
+                source: "manual",
+                amount,
+                redeemedAt: null,
+                redeemedBy: null
+            };
+            saved.redeemedAt = new Date().toISOString();
+            saved.redeemedBy = orderId;
+            payments.set(normalizedReceipt, saved);
+            return saved;
+        },
+        async releasePayment(receipt, orderId) {
+            const payment = payments.get(String(receipt).toUpperCase());
+            if (payment?.redeemedBy === orderId) {
+                payment.redeemedAt = null;
+                payment.redeemedBy = null;
+            }
+        }
+    };
+    const c2bPaymentStore = {
+        async findC2bPaymentByReceipt() {
+            return null;
+        }
+    };
     require.cache[productPath] = {
         id: productPath,
         filename: productPath,
@@ -106,6 +146,18 @@ test("checkout keeps stock unchanged until payment is confirmed and deducts once
                 return { Nairobi: 200 };
             }
         }
+    };
+    require.cache[paymentStorePath] = {
+        id: paymentStorePath,
+        filename: paymentStorePath,
+        loaded: true,
+        exports: paymentStore
+    };
+    require.cache[c2bPaymentStorePath] = {
+        id: c2bPaymentStorePath,
+        filename: c2bPaymentStorePath,
+        loaded: true,
+        exports: c2bPaymentStore
     };
     delete require.cache[checkoutPath];
 
@@ -216,11 +268,76 @@ test("checkout keeps stock unchanged until payment is confirmed and deducts once
         await checkoutController.cancelGuestOrder(guestOrderId, guestCheckoutKey);
         assert.equal(await checkoutController.getOrderById(guestOrderId), null);
         assert.equal(products[0].stock, 3);
+
+        const confirmedGuestResponse = {
+            status(statusCode) {
+                this.statusCode = statusCode;
+                return this;
+            },
+            json(body) {
+                this.body = body;
+                return this;
+            }
+        };
+        const confirmedGuestKey = "b9c84eab-f30c-4c79-9dae-731c2d4d3272";
+        await checkoutController.placeOrder({
+            body: {
+                customerName: "Confirmed Guest",
+                email: "confirmed@example.com",
+                phone: "+254712345678",
+                fulfillmentType: "shop_pickup",
+                checkoutKey: confirmedGuestKey,
+                items: [{ productId: "PB-TEST-1", quantity: 1 }]
+            },
+            authUser: null
+        }, confirmedGuestResponse, (error) => {
+            throw error;
+        });
+        const confirmedGuestId = confirmedGuestResponse.body.orderId;
+        const submittedPayment = await checkoutController.submitMpesaConfirmation(confirmedGuestId, null, "MANUAL123");
+        assert.equal(submittedPayment.paymentStatus, "awaiting_verification");
+        assert.equal(await paymentStore.findPayment("MANUAL123"), null);
+
+        const confirmedOrder = await checkoutController.updateOrderPaymentStatus(confirmedGuestId, "paid", "Confirmed by staff");
+        assert.equal(confirmedOrder.paymentStatus, "paid");
+        assert.equal((await paymentStore.findPayment("MANUAL123")).redeemedBy, confirmedGuestId);
+
+        const duplicateGuestResponse = {
+            status(statusCode) {
+                this.statusCode = statusCode;
+                return this;
+            },
+            json(body) {
+                this.body = body;
+                return this;
+            }
+        };
+        const duplicateGuestKey = "b9c84eab-f30c-4c79-9dae-731c2d4d3273";
+        await checkoutController.placeOrder({
+            body: {
+                customerName: "Duplicate Guest",
+                email: "duplicate@example.com",
+                phone: "+254712345678",
+                fulfillmentType: "shop_pickup",
+                checkoutKey: duplicateGuestKey,
+                items: [{ productId: "PB-TEST-1", quantity: 1 }]
+            },
+            authUser: null
+        }, duplicateGuestResponse, (error) => {
+            throw error;
+        });
+        await assert.rejects(
+            checkoutController.submitMpesaConfirmation(duplicateGuestResponse.body.orderId, null, "MANUAL123"),
+            /already been redeemed/
+        );
+        await checkoutController.cancelGuestOrder(duplicateGuestResponse.body.orderId, duplicateGuestKey);
     } finally {
         delete require.cache[checkoutPath];
         delete require.cache[productPath];
         delete require.cache[orderStorePath];
         delete require.cache[shippingStorePath];
+        delete require.cache[paymentStorePath];
+        delete require.cache[c2bPaymentStorePath];
         for (const [modulePath, cachedModule] of previousModules) {
             if (cachedModule) {
                 require.cache[modulePath] = cachedModule;

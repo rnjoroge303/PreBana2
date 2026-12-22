@@ -147,7 +147,7 @@
                     const receiptUrl = `${window.location.origin}/pre/orders/${encodeURIComponent(orderId)}/receipt.pdf`;
                     const signupUrl = `${window.location.origin}/pre/client/signup?next=%2Fpre%2Forders`;
                     const message = `Hi ${name}, your payment is confirmed. Your PreBana receipt for order ${orderId} is ready: ${receiptUrl}\n\nCreate an account with the same phone or email to track your order: ${signupUrl}`;
-                    window.open(`https://wa.me/${phone}?text=${encodeURIComponent(message)}`, "_blank", "noopener,noreferrer");
+                    window.open(`https://api.whatsapp.com/send/?phone=${phone}&text=${encodeURIComponent(message)}&type=phone_number&app_absent=0`, "_blank", "noopener,noreferrer");
                 });
             });
             document.querySelectorAll("[data-staff-received]").forEach((button) => {

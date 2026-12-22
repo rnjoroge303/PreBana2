@@ -4,6 +4,8 @@ const orderStore = require("../models/orderStore");
 const shippingStore = require("../models/shippingStore");
 const mpesaConfigStore = require("../models/mpesaConfigStore");
 const commerceStore = require("../models/commerceStore");
+const paymentStore = require("../models/paymentStore");
+const c2bPaymentStore = require("../models/c2bPaymentStore");
 
 const { readOrders } = orderStore;
 
@@ -137,6 +139,10 @@ async function submitMpesaConfirmation(orderId, userId, paymentReference) {
     if (snapshot.paymentStatus === "paid") {
         throw new Error("This order is already marked as paid.");
     }
+    const savedPayment = await paymentStore.findPayment(reference);
+    if (savedPayment?.redeemedAt && savedPayment.redeemedBy !== snapshot.id){
+        throw new Error("This M-Pesa transaction code has already been redeemed.");
+    }
     const savedReceipt = String(snapshot.mpesa?.receipt || "").trim().toUpperCase();
     const automaticMatch = savedReceipt === reference
         && snapshot.paymentResultCode === 0
@@ -174,6 +180,49 @@ async function submitMpesaConfirmation(orderId, userId, paymentReference) {
         throw new Error("Order not found or payment details changed.");
     }
     return order;
+}
+
+async function reserveOrderPayment(order){
+    const receipt = String(order.paymentReference || "").trim().toUpperCase();
+    if (!receipt) return null;
+    if (!/^[A-Z0-9]{6,20}$/.test(receipt)){
+        throw new Error("Enter a valid M-Pesa transaction code before confirming payment.");
+    }
+
+    const [existingPayment, existingC2bPayment] = await Promise.all([
+        paymentStore.findPayment(receipt),
+        c2bPaymentStore.findC2bPaymentByReceipt(receipt)
+    ]);
+    const alreadyReserved = existingPayment?.redeemedBy === order.id;
+    const c2bAlreadyReserved = existingC2bPayment?.redeemedBy === order.id;
+    await paymentStore.redeemVerifiedPayment(receipt, order.total, order.id);
+
+    let c2bReserved = false;
+    try {
+        if (existingC2bPayment && !c2bAlreadyReserved){
+            const redeemedPayment = await c2bPaymentStore.redeemPaymentForOrder(receipt, order.id);
+            if (!redeemedPayment){
+                throw new Error("This M-Pesa transaction code has already been redeemed.");
+            }
+            c2bReserved = true;
+        }
+    } catch (error) {
+        if (!alreadyReserved){
+            await paymentStore.releasePayment(receipt, order.id);
+        }
+        throw error;
+    }
+
+    return {
+        async release(){
+            if (c2bReserved){
+                await c2bPaymentStore.releasePayment(receipt, order.id);
+            }
+            if (!alreadyReserved){
+                await paymentStore.releasePayment(receipt, order.id);
+            }
+        }
+    };
 }
 
 async function markOrderPaymentNotFound(orderId, updatedBy) {
@@ -257,28 +306,41 @@ async function updateOrderPaymentStatus(orderId, paymentStatus = "paid", payment
     const stockError = paymentStatus === "paid"
         ? await ensureOrderStockDeducted(snapshot)
         : null;
-    const order = await orderStore.updateOrder(orderId, (entry) => {
-        entry.paymentMethod = String(paymentMethod || "Confirmed by admin").trim() || "Confirmed by admin";
-        if (paymentStatus === "paid") {
-            if (stockError){
-                entry.paymentStatus = "review_required";
-                entry.paymentResultDescription = `Payment was confirmed, but inventory needs review: ${stockError}`;
-                return entry;
+    const paymentReservation = paymentStatus === "paid" && !stockError
+        ? await reserveOrderPayment(snapshot)
+        : null;
+    let order;
+    try {
+        order = await orderStore.updateOrder(orderId, (entry) => {
+            entry.paymentMethod = String(paymentMethod || "Confirmed by admin").trim() || "Confirmed by admin";
+            if (paymentStatus === "paid") {
+                if (stockError){
+                    entry.paymentStatus = "review_required";
+                    entry.paymentResultDescription = `Payment was confirmed, but inventory needs review: ${stockError}`;
+                    return entry;
+                }
+                entry.inventoryDeducted = true;
+                entry.paymentStatus = "paid";
+                entry.status = "processing";
+                entry.paymentConfirmedAt = new Date().toISOString();
+            } else {
+                entry.paymentStatus = paymentStatus;
             }
-            entry.inventoryDeducted = true;
-            entry.paymentStatus = "paid";
-            entry.status = "processing";
-            entry.paymentConfirmedAt = new Date().toISOString();
-        } else {
-            entry.paymentStatus = paymentStatus;
-        }
-        return entry;
-    });
+            return entry;
+        });
+    } catch (error) {
+        await paymentReservation?.release();
+        throw error;
+    }
     if (!order) {
+        await paymentReservation?.release();
         if (snapshot.inventoryDeducted === false && !stockError) {
             await productController.restoreStockForOrder(snapshot.id, getOrderStockItems(snapshot));
         }
         throw new Error("Order not found.");
+    }
+    if (order.paymentStatus !== "paid"){
+        await paymentReservation?.release();
     }
     return order;
 }

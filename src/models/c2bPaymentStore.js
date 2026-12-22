@@ -280,6 +280,32 @@ async function redeemPaymentByReceipt(receipt, amount, orderId){
     return payment;
 }
 
+async function redeemPaymentForOrder(receipt, orderId){
+    const normalizedReceipt = normalizeReceipt(receipt);
+    const redeemedBy = String(orderId || "").trim();
+    if (!/^[A-Z0-9]{6,20}$/.test(normalizedReceipt) || !redeemedBy){
+        throw new Error("A valid M-Pesa transaction code and order ID are required.");
+    }
+
+    const collection = await getPaymentsCollection();
+    const redeemedAt = new Date().toISOString();
+    await collection.updateOne({
+        _id: normalizedReceipt,
+        redeemedAt: null
+    }, {
+        $set: { redeemedAt, redeemedBy }
+    });
+    const payment = await collection.findOne({ _id: normalizedReceipt });
+    if (!payment || payment.redeemedBy !== redeemedBy){
+        return null;
+    }
+    await (await getDb()).collection("mpesaPayments").updateOne(
+        { _id: normalizedReceipt },
+        { $set: { redeemedAt: payment.redeemedAt, redeemedBy } }
+    );
+    return payment;
+}
+
 async function releasePayment(receipt, orderId){
     const collection = await getPaymentsCollection();
     const normalizedReceipt = normalizeReceipt(receipt);
@@ -306,5 +332,6 @@ module.exports = {
     recordPayment,
     redeemPayment,
     redeemPaymentByReceipt,
+    redeemPaymentForOrder,
     releasePayment
 };

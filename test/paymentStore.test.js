@@ -55,3 +55,26 @@ test("STK payments are normalized, matched, and redeemed only once", async () =>
         dependencies.restore();
     }
 });
+
+test("staff-confirmed M-Pesa codes are persisted and cannot be redeemed by another order", async () => {
+    const dependencies = installPaymentStore();
+    try {
+        const paymentStore = dependencies.store;
+        const saved = await paymentStore.redeemVerifiedPayment(" manual123 ", 250, "order-1");
+        assert.equal(saved.source, "manual");
+        assert.equal(saved.redeemedBy, "order-1");
+        assert.ok(saved.redeemedAt);
+        assert.equal((await paymentStore.findPayment("MANUAL123")).redeemedBy, "order-1");
+
+        await assert.rejects(
+            paymentStore.redeemVerifiedPayment("MANUAL123", 250, "order-2"),
+            /already been redeemed/
+        );
+        assert.equal(
+            (await paymentStore.redeemVerifiedPayment("MANUAL123", 250, "order-1")).redeemedBy,
+            "order-1"
+        );
+    } finally {
+        dependencies.restore();
+    }
+});
