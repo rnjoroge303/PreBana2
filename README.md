@@ -165,4 +165,6 @@ Keep deployment secrets in the hosting provider's private environment settings. 
 
 The app runs on Vercel or Render. Set `MONGODB_URI`, `MONGODB_DB_NAME`, `MPESA_CONFIG_ENCRYPTION_KEY`, `MPESA_CALLBACK_URL`, and `CRON_SECRET` on the selected host.
 
+Set `PUBLIC_APP_URL` on the host to the public HTTPS origin of the shop (for example, `https://shop.example.com`, with no path). Admin and staff WhatsApp receipt messages use this origin so customers receive public receipt and signup links. If it is unset, links use the origin of the workspace currently open; when running locally that will be `localhost`, which is only reachable from that computer.
+
 For Vercel, the Hobby-safe C2B Pull reconciliation cron is in `vercel.json` and runs once daily. For Render, `render.yaml` includes the web service and the same daily cron service. The Render cron command is `npm run cron:c2b-pull`.

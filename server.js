@@ -22,6 +22,25 @@ const views = [
 // app set and use
 app.set('view engine', 'ejs');
 app.set('views', views);
+const configuredPublicAppUrl = String(process.env.PUBLIC_APP_URL || '').trim();
+let publicAppUrl = '';
+if (configuredPublicAppUrl){
+  try{
+    const parsedPublicAppUrl = new URL(configuredPublicAppUrl);
+    if (!['http:', 'https:'].includes(parsedPublicAppUrl.protocol)
+      || parsedPublicAppUrl.username
+      || parsedPublicAppUrl.password){
+      throw new Error('PUBLIC_APP_URL must be an absolute HTTP or HTTPS URL without credentials.');
+    }
+    publicAppUrl = parsedPublicAppUrl.origin;
+  } catch(error){
+    throw new Error(`Invalid PUBLIC_APP_URL: ${error.message}`);
+  }
+}
+app.use((req, res, next) => {
+  res.locals.publicAppUrl = publicAppUrl;
+  next();
+});
 app.use(express.static(path.join(__dirname, 'public')));
 app.use(express.json({ limit: '64kb' }));
 app.use(express.urlencoded({ extended: true, limit: '32kb' }));
