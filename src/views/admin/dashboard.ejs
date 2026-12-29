@@ -12,7 +12,7 @@
 </head>
 <body>
 	<div class="adminShell">
-		<aside class="adminSidebar">
+		<aside class="adminSidebar" id="adminSidebar">
 			<a class="adminBrand" href="/pre/admin" aria-label="PreBana admin home">
 				<img class="adminBrandLogo" src="/uploads/logo/preLogo.jpeg" alt="PreBana Cosmetics">
 			</a>
@@ -99,6 +99,7 @@
 		</aside>
 		<main class="adminMain">
 			<header class="adminTopbar">
+				<button class="adminMenuToggle" id="adminMenuToggle" type="button" aria-expanded="false" aria-controls="adminSidebar" aria-label="Open workspace menu"><span></span><span></span><span></span></button>
 				<div class="breadcrumbs"><span>Workspace</span><span aria-hidden="true">/</span><strong id="breadcrumbCurrent">Overview</strong></div>
 				<div class="topbarMeta"><span class="dateLabel" id="todayLabel"></span><span class="topbarDivider"></span><span class="liveDot"></span><span>Live store</span></div>
 			</header>
@@ -151,6 +152,7 @@
 			</div>
 		</main>
 	</div>
+	<button class="adminDrawerBackdrop" id="adminDrawerBackdrop" type="button" aria-label="Close workspace menu" hidden></button>
 	<% if (canManageOwnerProfile) { %>
 		<dialog class="adminProfileDialog" id="ownerAdminDialog" aria-labelledby="ownerAdminDialogTitle">
 			<div class="adminProfileDialogHeader">
@@ -196,6 +198,22 @@
 		};
 		const panels = document.querySelectorAll("[data-panel-view]");
 		const panelLinks = document.querySelectorAll("[data-panel-link]");
+		const adminMenuToggle = document.getElementById("adminMenuToggle");
+		const adminDrawerBackdrop = document.getElementById("adminDrawerBackdrop");
+		function setAdminMenuOpen(open){
+			document.body.classList.toggle("adminMenuOpen", open);
+			adminMenuToggle.setAttribute("aria-expanded", String(open));
+			adminMenuToggle.setAttribute("aria-label", open ? "Close workspace menu" : "Open workspace menu");
+			adminDrawerBackdrop.hidden = !open;
+		}
+		adminMenuToggle.addEventListener("click", () => {
+			setAdminMenuOpen(adminMenuToggle.getAttribute("aria-expanded") !== "true");
+		});
+		adminDrawerBackdrop.addEventListener("click", () => setAdminMenuOpen(false));
+		document.addEventListener("keydown", (event) => {
+			if (event.key === "Escape") setAdminMenuOpen(false);
+		});
+		panelLinks.forEach((link) => link.addEventListener("click", () => setAdminMenuOpen(false)));
 		const viewTitle = document.getElementById("viewTitle");
 		const breadcrumbCurrent = document.getElementById("breadcrumbCurrent");
 		const productTableBody = document.getElementById("productTableBody");
@@ -244,7 +262,7 @@
 			const productDetails = document.createElement("span");
 
 			row.dataset.productRow = product.id;
-			row.dataset.search = [product.name, product.id, product.category, product.subcategory, ...(product.subcategories || []), product.description]
+			row.dataset.search = [product.name, product.id, product.category, product.subcategory, ...(product.subcategories || []), ...(product.variants || []).map((variant) => variant.name), product.description]
 				.filter(Boolean).join(" ").toLowerCase();
 			selectInput.className = "product-select";
 			selectInput.type = "checkbox";
@@ -258,6 +276,11 @@
 			productName.textContent = product.name;
 			productId.textContent = product.id;
 			productDetails.append(productName, productId);
+			if (Array.isArray(product.variants) && product.variants.length){
+				const variantSummary = document.createElement("small");
+				variantSummary.textContent = product.variants.map((variant) => variant.name).join(" · ");
+				productDetails.append(variantSummary);
+			}
 			productLayout.append(thumb, productDetails);
 			productCell.append(productLayout);
 
@@ -452,6 +475,7 @@
 		function resetProductForm(){
 			editingProductId = null;
 			adminProductForm.reset();
+			if (window.renderProductVariants) window.renderProductVariants();
 			if (window.renderProductSubcategories) window.renderProductSubcategories();
 			productIdInput.value = initialProductId;
 			productFormTitle.textContent = "Add a product";
@@ -480,6 +504,7 @@
 			adminProductForm.elements.saleType.value = product.saleType || "none";
 			adminProductForm.elements.saleValue.value = product.saleValue || 0;
 			adminProductForm.elements.stock.value = product.stock;
+			if (window.renderProductVariants) window.renderProductVariants(product.variants || []);
 			adminProductForm.elements.description.value = product.description || "";
 			imageInput.value = "";
 			imageUrlList.replaceChildren();

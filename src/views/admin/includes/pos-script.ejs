@@ -62,7 +62,7 @@
                 return;
             }
             let total = 0;
-            for (const [productId, entry] of cart){
+            for (const [cartKey, entry] of cart){
                 const row = document.createElement("tr");
                 const nameCell = document.createElement("td");
                 const quantityCell = document.createElement("td");
@@ -80,7 +80,7 @@
                 removeButton.textContent = "Remove";
                 removeButton.setAttribute("aria-label", `Remove ${entry.product.name}`);
                 removeButton.addEventListener("click", () => {
-                    cart.delete(productId);
+                    cart.delete(cartKey);
                     renderCart();
                 });
                 actionCell.append(removeButton);
@@ -128,13 +128,15 @@
             const searchTerm = productSearch.value.trim().toLowerCase();
             let firstAvailableOption = null;
             for (const option of productSelect.options){
-                const product = posProducts.find((entry) => entry.id === option.value);
+                const product = posProducts.find((entry) => entry.id === option.dataset.productId);
+                const variant = product?.variants?.find((entry) => entry.id === option.dataset.variantId);
                 const matches = !searchTerm || (
                     String(product?.name || "").toLowerCase().includes(searchTerm)
+                    || String(variant?.name || "").toLowerCase().includes(searchTerm)
                     || String(option.value).toLowerCase().includes(searchTerm)
                 );
                 option.hidden = !matches;
-                if (matches && product?.stock > 0 && !firstAvailableOption){
+                if (matches && Number(option.dataset.stock) > 0 && !option.disabled && !firstAvailableOption){
                     firstAvailableOption = option;
                 }
             }
@@ -146,7 +148,22 @@
 
         addButton.addEventListener("click", () => {
             const option = productSelect.selectedOptions[0];
-            const product = posProducts.find((entry) => entry.id === productSelect.value);
+            const baseProduct = posProducts.find((entry) => entry.id === option?.dataset.productId);
+            const variant = baseProduct?.variants?.find((entry) => entry.id === option.dataset.variantId);
+            const product = baseProduct ? {
+                ...baseProduct,
+                ...(variant ? {
+                    variantId: variant.id,
+                    name: `${baseProduct.name} - ${variant.name}`,
+                    price: baseProduct.saleType === "percent"
+                        ? Number(variant.price) - Math.round(Number(variant.price) * Number(baseProduct.saleValue || 0) / 100)
+                        : baseProduct.saleType === "fixed"
+                            ? Number(variant.price) - Math.min(Number(baseProduct.saleValue || 0), Number(variant.price) - 1)
+                            : Number(variant.price),
+                    stock: Number(variant.stock)
+                } : {}),
+                id: baseProduct.id
+            } : null;
             const quantity = Number(quantityInput.value);
             if (!product || !Number.isInteger(quantity) || quantity < 1){
                 feedback.textContent = "Choose a product and a valid quantity.";
@@ -156,12 +173,13 @@
                 feedback.textContent = "A single sale line can contain at most 99 units.";
                 return;
             }
-            const nextQuantity = (cart.get(product.id)?.quantity || 0) + quantity;
+            const cartKey = `${product.id}:${product.variantId || ""}`;
+            const nextQuantity = (cart.get(cartKey)?.quantity || 0) + quantity;
             if (nextQuantity > product.stock){
                 feedback.textContent = `${product.name} has only ${product.stock} in stock.`;
                 return;
             }
-            cart.set(product.id, { product, quantity: nextQuantity });
+            cart.set(cartKey, { product, quantity: nextQuantity });
             feedback.textContent = "";
             quantityInput.value = "1";
             renderCart();
@@ -195,7 +213,11 @@
             feedback.classList.remove("formFeedbackError");
             try{
                 const body = Object.fromEntries(new FormData(form).entries());
-                body.items = [...cart].map(([productId, entry]) => ({ productId, quantity: entry.quantity }));
+                body.items = [...cart.values()].map(({ product, quantity }) => ({
+                    productId: product.id,
+                    ...(product.variantId ? { variantId: product.variantId } : {}),
+                    quantity
+                }));
                 body.additionalC2bReceipts = [
                     body.additionalC2bReceipt2,
                     body.additionalC2bReceipt3

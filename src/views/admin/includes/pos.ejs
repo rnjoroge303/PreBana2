@@ -15,9 +15,18 @@
             <label class="posField posProductField">Product
                 <select id="posProductSelect">
                     <% products.forEach((product)=> { %>
-                        <option value="<%= product.id %>" data-stock="<%= product.stock %>" data-price="<%= product.salePrice ?? product.price %>" <%= Number(product.stock) < 1 ? "disabled" : "" %>>
-                            <%= product.name %> · KSh <%= Number(product.salePrice ?? product.price).toLocaleString("en-KE") %><%= product.saleDiscountAmount > 0 ? ` (was KSh ${Number(product.price).toLocaleString("en-KE")})` : "" %> · <%= product.stock %> in stock
-                        </option>
+                        <% if (Array.isArray(product.variants) && product.variants.length) { %>
+                            <% product.variants.forEach((variant) => { %>
+                                <% const discount = product.saleType === "percent" ? Math.round(Number(variant.price) * Number(product.saleValue || 0) / 100) : product.saleType === "fixed" ? Math.min(Number(product.saleValue || 0), Number(variant.price) - 1) : 0; const unitPrice = Number(variant.price) - discount; %>
+                                <option value="<%= product.id %>::<%= variant.id %>" data-product-id="<%= product.id %>" data-variant-id="<%= variant.id %>" data-stock="<%= variant.stock %>" <%= Number(variant.stock) < 1 ? "disabled" : "" %>>
+                                    <%= product.name %> - <%= variant.name %> · KSh <%= unitPrice.toLocaleString("en-KE") %><%= discount > 0 ? ` (was KSh ${Number(variant.price).toLocaleString("en-KE")})` : "" %> · <%= variant.stock %> in stock
+                                </option>
+                            <% }); %>
+                        <% } else { %>
+                            <option value="<%= product.id %>" data-product-id="<%= product.id %>" data-stock="<%= product.stock %>" <%= Number(product.stock) < 1 ? "disabled" : "" %>>
+                                <%= product.name %> · KSh <%= Number(product.salePrice ?? product.price).toLocaleString("en-KE") %><%= product.saleDiscountAmount > 0 ? ` (was KSh ${Number(product.price).toLocaleString("en-KE")})` : "" %> · <%= product.stock %> in stock
+                            </option>
+                        <% } %>
                     <% }); %>
                 </select>
             </label>
@@ -118,5 +127,5 @@
     <p class="formFeedback" id="receivedC2bPaymentsFeedback" role="status" aria-live="polite"></p>
     <button class="secondaryAction" id="loadMoreC2bPayments" type="button" hidden>Load older payments</button>
 </section>
-<div id="posProductData" hidden data-products="<%= JSON.stringify(products.map(({ id, name, price, salePrice, stock }) => ({ id, name, price: Number(salePrice ?? price), stock: Number(stock) }))) %>"></div>
+<div id="posProductData" hidden data-products="<%= JSON.stringify(products.map(({ id, name, price, salePrice, stock, saleType, saleValue, variants }) => ({ id, name, price: Number(salePrice ?? price), stock: Number(stock), saleType, saleValue, variants }))) %>"></div>
 <%- include("pos-script") %>

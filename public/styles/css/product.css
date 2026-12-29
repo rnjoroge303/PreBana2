@@ -316,6 +316,33 @@
     border-color: #91415e;
     background: #91415e;
 }
+.addToBag:disabled{
+    border-color: #c9c4c6;
+    background: #c9c4c6;
+    cursor: not-allowed;
+}
+.productVariantField{
+    display: grid;
+    gap: 5px;
+    margin-top: 10px;
+    color: var(--ink-soft);
+    font-size: 0.68rem;
+    font-weight: 600;
+}
+.productVariantSelect{
+    width: 100%;
+    min-height: 36px;
+    padding: 0 9px;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: white;
+    color: var(--ink);
+    font-size: 0.72rem;
+}
+.productVariantSelect:focus-visible{
+    outline: 2px solid var(--rose);
+    outline-offset: 2px;
+}
 .addToBag svg{
     width: 15px;
     height: 15px;

@@ -11,7 +11,11 @@ const { readOrders } = orderStore;
 
 function getOrderStockItems(order){
     return (Array.isArray(order.items) ? order.items : [])
-        .map((item) => ({ productId: item.productId, quantity: Number(item.quantity) || 0 }))
+        .map((item) => ({
+            productId: item.productId,
+            ...(item.variantId ? { variantId: item.variantId } : {}),
+            quantity: Number(item.quantity) || 0
+        }))
         .filter((item) => item.productId && item.quantity > 0);
 }
 
@@ -507,16 +511,21 @@ function normalizeCart(items) {
             return null;
         }
         const productId = String(item.productId || "").trim();
+        const variantId = String(item.variantId || "").trim();
         const quantity = Number(item.quantity);
-        if (!productId || !Number.isInteger(quantity) || quantity < 1 || quantity > 99) {
+        if (!productId || variantId.length > 64 || !Number.isInteger(quantity) || quantity < 1 || quantity > 99) {
             return null;
         }
-        quantities.set(productId, (quantities.get(productId) || 0) + quantity);
-        if (quantities.get(productId) > 99) {
+        const key = `${productId}\u0000${variantId}`;
+        quantities.set(key, (quantities.get(key) || 0) + quantity);
+        if (quantities.get(key) > 99) {
             return null;
         }
     }
-    return [...quantities].map(([productId, quantity]) => ({ productId, quantity }));
+    return [...quantities].map(([key, quantity]) => {
+        const [productId, variantId] = key.split("\u0000");
+        return { productId, ...(variantId ? { variantId } : {}), quantity };
+    });
 }
 
 async function showCheckout(req, res, next) {

@@ -14,16 +14,22 @@ function normalizeItems(value){
     const quantities = new Map();
     for (const item of value){
         const productId = String(item?.productId || "").trim();
+        const variantId = String(item?.variantId || "").trim();
         const quantity = Number(item?.quantity);
-        if (!productId || productId.length > 64 || !Number.isInteger(quantity) || quantity < 1 || quantity > 99){
+        if (!productId || productId.length > 64 || variantId.length > 64
+            || !Number.isInteger(quantity) || quantity < 1 || quantity > 99){
             return null;
         }
-        quantities.set(productId, (quantities.get(productId) || 0) + quantity);
-        if (quantities.get(productId) > 99){
+        const key = `${productId}\u0000${variantId}`;
+        quantities.set(key, (quantities.get(key) || 0) + quantity);
+        if (quantities.get(key) > 99){
             return null;
         }
     }
-    return [...quantities].map(([productId, quantity]) => ({ productId, quantity }));
+    return [...quantities].map(([key, quantity]) => {
+        const [productId, variantId] = key.split("\u0000");
+        return { productId, ...(variantId ? { variantId } : {}), quantity };
+    });
 }
 
 function createSaleId(){

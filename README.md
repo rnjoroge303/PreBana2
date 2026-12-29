@@ -43,6 +43,8 @@ Staff access depends on the permissions an administrator gives them. Depending o
 
 At the point of sale, staff can record cash, send an M-Pesa payment prompt, or look up a payment a customer has already made. A successfully matched M-Pesa payment can only be used once.
 
+When adding or editing a product, admins and permitted staff can add options such as Body Milk or Cocoa Butter. Each option has its own price and stock; customers choose an option on the storefront, and the POS can sell a specific option too. On phones, use the hamburger menu to open categories or workspace navigation.
+
 ## Taking and checking M-Pesa payments
 
 ### Customer pays from an M-Pesa prompt

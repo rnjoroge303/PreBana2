@@ -12,7 +12,7 @@
 </head>
 <body>
     <div class="adminShell">
-        <aside class="adminSidebar">
+        <aside class="adminSidebar" id="adminSidebar">
             <a class="adminBrand" href="/pre/staff#pos" aria-label="PreBana point of sale">
                 <img class="adminBrandLogo" src="/uploads/logo/preLogo.jpeg" alt="PreBana Cosmetics">
             </a>
@@ -43,6 +43,7 @@
         </aside>
         <main class="adminMain">
             <header class="adminTopbar">
+                <button class="adminMenuToggle" id="adminMenuToggle" type="button" aria-expanded="false" aria-controls="adminSidebar" aria-label="Open workspace menu"><span></span><span></span><span></span></button>
                 <div class="breadcrumbs"><span>Workspace</span><span aria-hidden="true">/</span><strong id="staffBreadcrumb">Point of sale</strong></div>
                 <div class="topbarMeta"><span class="dateLabel" id="staffTodayLabel"></span><span class="topbarDivider"></span><span class="liveDot"></span><span>Live store</span></div>
             </header>
@@ -87,7 +88,7 @@
                                             <p class="storageNote">Choose a category to see its sub-categories.</p>
                                         </div>
                                     </fieldset>
-                                    <label class="fieldLabel">Price (KSh)
+                                    <label class="fieldLabel" id="staffBasePriceField">Price (KSh)
                                         <input class="formControl" name="price" type="number" min="1" step="1" required>
                                     </label>
                                     <label class="fieldLabel">Product sale discount
@@ -100,10 +101,16 @@
                                     <label class="fieldLabel">Discount value
                                         <input class="formControl" name="saleValue" type="number" min="0" step="1" value="0">
                                     </label>
-                                    <label class="fieldLabel">Available stock
+                                    <label class="fieldLabel" id="staffBaseStockField">Available stock
                                         <input class="formControl" name="stock" type="number" min="0" step="1" value="0" required>
                                     </label>
                                 </div>
+                                <fieldset class="productVariantsField">
+                                    <legend>Product options <span>Optional</span></legend>
+                                    <p class="storageNote">Each option can have its own price and stock.</p>
+                                    <div id="staffProductVariantRows"></div>
+                                    <button class="addImageUrl" id="staffAddProductVariant" type="button"><span aria-hidden="true">+</span> Add an option</button>
+                                </fieldset>
                                 <label class="fieldLabel">Description
                                     <textarea class="formControl formTextarea" name="description" rows="3" maxlength="240" required></textarea>
                                 </label>
@@ -126,7 +133,7 @@
                                     <tbody id="staffProductRows">
                                         <% products.forEach((product) => { %>
                                             <tr>
-                                                <td><strong><%= product.name %></strong><small><%= product.id %></small></td>
+                                                <td><strong><%= product.name %></strong><small><%= product.id %></small><% if (Array.isArray(product.variants) && product.variants.length) { %><small><%= product.variants.map((variant) => variant.name).join(" · ") %></small><% } %></td>
                                                 <td><%= product.category %></td>
                                                 <td><% if (product.saleDiscountAmount > 0) { %><del>KSh <%= Number(product.price).toLocaleString("en-KE") %></del><strong class="productSalePrice">KSh <%= Number(product.salePrice).toLocaleString("en-KE") %></strong><% } else { %>KSh <%= Number(product.price).toLocaleString("en-KE") %><% } %></td>
                                                 <td><%= product.stock %></td>
@@ -153,6 +160,7 @@
             </div>
         </main>
     </div>
+    <button class="adminDrawerBackdrop" id="adminDrawerBackdrop" type="button" aria-label="Close workspace menu" hidden></button>
     <script>
         const staffPanelTitles = {};
         <% if (operator.permissions.includes("pos")) { %>staffPanelTitles.pos = "Point of sale";<% } %>
@@ -161,6 +169,22 @@
         <% if (operator.permissions.includes("customers_view")) { %>staffPanelTitles.customers = "Customers";<% } %>
         <% if (operator.permissions.includes("categories_manage")) { %>staffPanelTitles.categories = "Categories";<% } %>
         const staffLinks = document.querySelectorAll("[data-staff-panel]");
+        const adminMenuToggle = document.getElementById("adminMenuToggle");
+        const adminDrawerBackdrop = document.getElementById("adminDrawerBackdrop");
+        function setAdminMenuOpen(open){
+            document.body.classList.toggle("adminMenuOpen", open);
+            adminMenuToggle.setAttribute("aria-expanded", String(open));
+            adminMenuToggle.setAttribute("aria-label", open ? "Close workspace menu" : "Open workspace menu");
+            adminDrawerBackdrop.hidden = !open;
+        }
+        adminMenuToggle.addEventListener("click", () => {
+            setAdminMenuOpen(adminMenuToggle.getAttribute("aria-expanded") !== "true");
+        });
+        adminDrawerBackdrop.addEventListener("click", () => setAdminMenuOpen(false));
+        document.addEventListener("keydown", (event) => {
+            if (event.key === "Escape") setAdminMenuOpen(false);
+        });
+        staffLinks.forEach((link) => link.addEventListener("click", () => setAdminMenuOpen(false)));
         const staffPanels = {
             pos: document.getElementById("staffPosPanel"),
             reports: document.getElementById("staffReportsPanel"),
@@ -246,6 +270,40 @@
             const categorySelect = productForm.elements.category;
             const subcategoryContainer = document.getElementById("staffProductSubcategories");
             const categoryData = JSON.parse(document.getElementById("staffCategoryData").textContent || "[]");
+            const variantRows = document.getElementById("staffProductVariantRows");
+            const basePriceField = document.getElementById("staffBasePriceField");
+            const baseStockField = document.getElementById("staffBaseStockField");
+
+            function syncStaffVariantFields(){
+                const hasVariants = variantRows.children.length > 0;
+                productForm.elements.price.required = !hasVariants;
+                productForm.elements.stock.required = !hasVariants;
+                productForm.elements.price.disabled = hasVariants;
+                productForm.elements.stock.disabled = hasVariants;
+                basePriceField.hidden = hasVariants;
+                baseStockField.hidden = hasVariants;
+            }
+            function addStaffVariant(variant = {}){
+                const row = document.createElement("div");
+                row.className = "productVariantRow";
+                row.innerHTML = '<input type="hidden" name="variantId"><label class="fieldLabel">Option name<input class="formControl" name="variantName" maxlength="80" placeholder="e.g. Cocoa Butter" required></label><label class="fieldLabel">Price (KSh)<input class="formControl" name="variantPrice" type="number" min="1" step="1" required></label><label class="fieldLabel">Stock<input class="formControl" name="variantStock" type="number" min="0" step="1" required value="0"></label><button class="removeImageUrl" type="button" aria-label="Remove option">×</button>';
+                row.querySelector('[name="variantId"]').value = variant.id || "";
+                row.querySelector('[name="variantName"]').value = variant.name || "";
+                row.querySelector('[name="variantPrice"]').value = variant.price ?? "";
+                row.querySelector('[name="variantStock"]').value = variant.stock ?? 0;
+                row.querySelector("button").addEventListener("click", () => {
+                    row.remove();
+                    syncStaffVariantFields();
+                });
+                variantRows.append(row);
+                syncStaffVariantFields();
+            }
+            function renderStaffVariants(variants = []){
+                variantRows.replaceChildren();
+                (Array.isArray(variants) ? variants : []).forEach(addStaffVariant);
+                syncStaffVariantFields();
+            }
+            document.getElementById("staffAddProductVariant").addEventListener("click", () => addStaffVariant());
 
             function renderStaffSubcategories(selected = []) {
                 const selectedValues = new Set(Array.isArray(selected) ? selected : [selected].filter(Boolean));
@@ -271,6 +329,7 @@
 
             function openProductForm(product = null){
                 productForm.reset();
+                renderStaffVariants();
                 editingProductId = product?.id || null;
                 productForm.elements.productId.value = editingProductId || "";
                 if (product) {
@@ -283,6 +342,7 @@
                     productForm.elements.saleType.value = product.saleType || "none";
                     productForm.elements.saleValue.value = product.saleValue || 0;
                     productForm.elements.stock.value = product.stock;
+                    renderStaffVariants(product.variants || []);
                     productForm.elements.description.value = product.description || "";
                     productForm.elements.imageUrls.value = (product.images || [])
                         .map((image) => typeof image === "string" ? image : image.url)
@@ -302,6 +362,7 @@
             document.getElementById("staffCancelProduct").addEventListener("click", () => {
                 productForm.hidden = true;
                 productForm.reset();
+                renderStaffVariants();
                 editingProductId = null;
             });
             productForm.addEventListener("submit", async (event) => {

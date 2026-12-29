@@ -26,9 +26,9 @@
 			<thead><tr><th>Select</th><th>Product</th><th>Category</th><th>Price</th><th>Stock</th><th>Status</th><th>Actions</th></tr></thead>
 			<tbody id="productTableBody">
 				<% products.forEach((product) => { %>
-					<tr data-product-row="<%= product.id %>" data-search="<%= [product.name, product.id, product.category, product.subcategory, ...(Array.isArray(product.subcategories) ? product.subcategories : []), product.description].filter(Boolean).join(' ').toLowerCase().replace(/"/g, '&quot;') %>">
+					<tr data-product-row="<%= product.id %>" data-search="<%= [product.name, product.id, product.category, product.subcategory, ...(Array.isArray(product.subcategories) ? product.subcategories : []), ...(Array.isArray(product.variants) ? product.variants.map((variant) => variant.name) : []), product.description].filter(Boolean).join(' ').toLowerCase().replace(/"/g, '&quot;') %>">
 						<td><input class="product-select" type="checkbox" value="<%= product.id %>" aria-label="Select <%= product.name %>"></td>
-						<td><span class="tableProduct"><span class="productThumb thumbGreen"><%= product.name.slice(0, 1).toUpperCase() %></span><span><strong><%= product.name %></strong><small><%= product.id %></small></span></span></td>
+						<td><span class="tableProduct"><span class="productThumb thumbGreen"><%= product.name.slice(0, 1).toUpperCase() %></span><span><strong><%= product.name %></strong><small><%= product.id %></small><% if (Array.isArray(product.variants) && product.variants.length) { %><small><%= product.variants.map((variant) => variant.name).join(" · ") %></small><% } %></span></span></td>
 						<td><%= product.category %></td>
 						<td><% if (product.saleDiscountAmount > 0) { %><del>KSh <%= Number(product.price).toLocaleString("en-KE") %></del><strong class="productSalePrice">KSh <%= Number(product.salePrice).toLocaleString("en-KE") %></strong><small>Sale</small><% } else { %>KSh <%= Number(product.price).toLocaleString("en-KE") %><% } %></td>
 						<td><%= product.stock %></td>

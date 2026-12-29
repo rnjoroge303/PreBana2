@@ -1401,3 +1401,198 @@ a{
 .wishlist[aria-pressed="true"] {
     background-color: #EC2F89;
 }
+
+.mobileCategoryToggle{
+    display: none;
+    width: 42px;
+    height: 42px;
+    flex: 0 0 42px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: white;
+    color: var(--ink);
+    cursor: pointer;
+}
+.mobileCategoryToggle span{
+    display: block;
+    width: 18px;
+    height: 2px;
+    border-radius: 2px;
+    background: currentColor;
+}
+.categoryDrawerBackdrop{
+    display: none;
+}
+.categoryDrawerBackdrop[hidden]{
+    display: none;
+}
+body.categoryDrawerOpen{
+    overflow: hidden;
+}
+@media (max-width: 820px){
+    .mobileCategoryToggle{
+        display: flex;
+    }
+    .sideBar{
+        position: fixed;
+        z-index: 15;
+        top: 0;
+        bottom: 0;
+        left: 0;
+        display: flex;
+        width: min(340px, 88vw);
+        min-width: 0;
+        height: 100vh;
+        height: 100dvh;
+        align-items: stretch;
+        flex-direction: column;
+        gap: 14px;
+        padding: 18px;
+        overflow-x: hidden;
+        overflow-y: auto;
+        border-right: 1px solid var(--line);
+        border-bottom: 0;
+        background: white;
+        box-shadow: 14px 0 40px rgb(36 37 42 / 14%);
+        transform: translateX(-105%);
+        transition: transform 200ms ease;
+    }
+    .categoryDrawerOpen .sideBar{
+        transform: translateX(0);
+    }
+    .sideBar .logo{
+        padding: 0 0 12px;
+    }
+    .sideBar .brandLogo{
+        width: 72px;
+        height: 72px;
+    }
+    .sideBar .sidebarLabel{
+        display: block;
+        margin: 0 0 2px;
+    }
+    .sideBar .cgs{
+        width: 100%;
+        flex: 0 0 auto;
+        flex-direction: column;
+        gap: 5px;
+        margin: 0;
+        overflow: visible;
+    }
+    .sideBar .cg{
+        width: 100%;
+        min-height: 44px;
+        justify-content: flex-start;
+        padding: 0 12px;
+        font-size: 0.88rem;
+        white-space: normal;
+    }
+    .sideBar .cg::before{
+        display: block;
+    }
+    .sideBar .categoryNavGroup{
+        width: 100%;
+    }
+    .sideBar .categorySummary{
+        display: flex;
+        width: 100%;
+        justify-content: space-between;
+    }
+    .sideBar .subcategoryMenu{
+        position: static;
+        width: auto;
+        max-height: none;
+        margin: 4px 0 5px 12px;
+        padding: 4px 0 4px 10px;
+        border: 0;
+        border-left: 1px solid var(--line);
+        border-radius: 0;
+        box-shadow: none;
+    }
+    .sideBar .sidebarNote{
+        display: flex;
+        margin-top: 8px;
+    }
+    .sideBar .sidebarFoot{
+        display: block;
+    }
+    .sideBar .storeFooterLinks{
+        padding: 3px 0;
+    }
+    .categoryDrawerBackdrop{
+        position: fixed;
+        z-index: 14;
+        inset: 0;
+        display: block;
+        border: 0;
+        background: rgb(25 20 24 / 42%);
+    }
+    .topNav{
+        z-index: 8;
+        top: 0;
+        min-height: 70px;
+        height: auto;
+        flex-wrap: wrap;
+        padding: 12px clamp(14px, 3vw, 24px);
+    }
+    .searchBox{
+        flex: 1 1 240px;
+        max-width: none;
+    }
+    .hero{
+        grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    }
+}
+@media (max-width: 640px){
+    .topNav{
+        gap: 8px;
+        padding: 10px 12px;
+    }
+    .mobileCategoryToggle{
+        order: 0;
+    }
+    .searchBox{
+        order: 1;
+        flex: 1 1 calc(100% - 52px);
+        min-width: 0;
+    }
+    .filterBox{
+        order: 2;
+        flex: 1 1 auto;
+    }
+    .filterBox select{
+        width: 100%;
+        max-width: none;
+    }
+    .navActions{
+        order: 3;
+        gap: 3px;
+    }
+    .accountAction span{
+        display: inline;
+    }
+    .navAction{
+        width: 38px;
+        min-height: 38px;
+    }
+    .cartAction{
+        width: auto;
+        padding: 0 7px;
+    }
+    .hero{
+        grid-template-columns: 1fr;
+    }
+    .mainCo{
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px 9px;
+    }
+}
+@media (max-width: 360px){
+    .accountAction span{
+        display: none;
+    }
+}

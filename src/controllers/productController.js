@@ -202,24 +202,37 @@ function prepareStockItems(products, items){
         if (!product){
             return { error: "A product in your bag is no longer available." };
         }
-        if (item.quantity > product.stock){
-            return { error: `${product.name} has only ${product.stock} available.` };
+        const variants = Array.isArray(product.variants) ? product.variants : [];
+        const variant = item.variantId
+            ? variants.find((entry) => entry.id === item.variantId)
+            : null;
+        if (variants.length && !variant){
+            return { error: `Choose an available option for ${product.name}.` };
         }
-        orderProducts.push({ product, quantity: item.quantity });
+        if (item.variantId && !variant){
+            return { error: `That option for ${product.name} is no longer available.` };
+        }
+        const inventory = variant || product;
+        if (item.quantity > inventory.stock){
+            return { error: `${product.name}${variant ? ` - ${variant.name}` : ""} has only ${inventory.stock} available.` };
+        }
+        orderProducts.push({ product, variant, inventory, quantity: item.quantity });
     }
 
     return {
         orderProducts,
-        itemsForOrder: orderProducts.map(({ product, quantity }) => {
-            const pricing = calculateProductPricing(product);
+        itemsForOrder: orderProducts.map(({ product, variant, quantity }) => {
+            const price = Number(variant?.price ?? product.price);
+            const pricing = calculateProductPricing({ ...product, price });
             return {
                 productId: product.id,
-                name: product.name,
+                ...(variant ? { variantId: variant.id, variantName: variant.name } : {}),
+                name: variant ? `${product.name} - ${variant.name}` : product.name,
                 quantity,
-                regularUnitPrice: product.price,
+                regularUnitPrice: price,
                 unitPrice: pricing.salePrice,
                 productDiscount: pricing.saleDiscountAmount * quantity,
-                regularLineTotal: product.price * quantity,
+                regularLineTotal: price * quantity,
                 lineTotal: pricing.salePrice * quantity
             };
         })
@@ -241,8 +254,9 @@ async function reserveStock(items){
         if (result.error){
             return { error: result.error, skipWrite: true };
         }
-        result.orderProducts.forEach(({ product, quantity }) => {
-            product.stock -= quantity;
+        result.orderProducts.forEach(({ product, variant, inventory, quantity }) => {
+            inventory.stock -= quantity;
+            if (variant) product.stock -= quantity;
         });
         return { itemsForOrder: result.itemsForOrder };
     });
@@ -254,8 +268,9 @@ async function reserveStockForOrder(orderId, items){
         if (result.error){
             return { error: result.error, skipWrite: true };
         }
-        result.orderProducts.forEach(({ product, quantity }) => {
-            product.stock -= quantity;
+        result.orderProducts.forEach(({ product, variant, inventory, quantity }) => {
+            inventory.stock -= quantity;
+            if (variant) product.stock -= quantity;
         });
         return { itemsForOrder: result.itemsForOrder };
     }, { orderId: String(orderId), action: "reserve" });
@@ -266,7 +281,13 @@ async function restoreStock(items){
         items.forEach((item) => {
             const product = products.find((entry) => entry.id === item.productId);
             if (product){
-                product.stock += item.quantity;
+                const variant = (product.variants || []).find((entry) => entry.id === item.variantId);
+                if (variant){
+                    variant.stock += item.quantity;
+                    product.stock += item.quantity;
+                } else if (!Array.isArray(product.variants) || !product.variants.length){
+                    product.stock += item.quantity;
+                }
             }
         });
         return {};
@@ -278,7 +299,13 @@ async function restoreStockForOrder(orderId, items){
         items.forEach((item) => {
             const product = products.find((entry) => entry.id === item.productId);
             if (product){
-                product.stock += item.quantity;
+                const variant = (product.variants || []).find((entry) => entry.id === item.variantId);
+                if (variant){
+                    variant.stock += item.quantity;
+                    product.stock += item.quantity;
+                } else if (!Array.isArray(product.variants) || !product.variants.length){
+                    product.stock += item.quantity;
+                }
             }
         });
         return {};
@@ -319,6 +346,24 @@ async function validateProductFields(req, uploadedFiles){
     const saleType = String(req.body.saleType || "none");
     const saleValue = Number(req.body.saleValue || 0);
     const stock = Number(req.body.stock || 0);
+    const variantNames = Array.isArray(req.body.variantName)
+        ? req.body.variantName
+        : req.body.variantName ? [req.body.variantName] : [];
+    const variantPrices = Array.isArray(req.body.variantPrice)
+        ? req.body.variantPrice
+        : req.body.variantPrice ? [req.body.variantPrice] : [];
+    const variantStocks = Array.isArray(req.body.variantStock)
+        ? req.body.variantStock
+        : req.body.variantStock ? [req.body.variantStock] : [];
+    const variantIds = Array.isArray(req.body.variantId)
+        ? req.body.variantId
+        : req.body.variantId ? [req.body.variantId] : [];
+    const variants = variantNames.map((value, index) => ({
+        id: String(variantIds[index] || crypto.randomUUID()).trim(),
+        name: String(value || "").trim(),
+        price: Number(variantPrices[index]),
+        stock: Number(variantStocks[index])
+    }));
     const imageUrls = normalizeImageUrls(req.body.imageUrls);
 
     if (!name || name.length > 80){
@@ -336,14 +381,36 @@ async function validateProductFields(req, uploadedFiles){
     if (subcategories.some((item) => configuredSubcategories.size && !configuredSubcategories.has(item))){
         return { error: "Choose sub-categories from the selected category." };
     }
-    if (!Number.isFinite(price) || price <= 0){
+    if (!variants.length && (!Number.isFinite(price) || price <= 0)){
         return { error: "Enter a price greater than zero." };
     }
-    const saleDiscount = validateSaleDiscount(price, saleType, saleValue);
+    if (variants.length > 30
+        || variantPrices.length !== variants.length
+        || variantStocks.length !== variants.length
+        || variantIds.length && variantIds.length !== variants.length){
+        return { error: "Enter complete details for up to 30 product options." };
+    }
+    if (variants.some((variant) => !variant.name || variant.name.length > 80
+        || !variant.id || variant.id.length > 64
+        || !Number.isFinite(variant.price) || variant.price <= 0
+        || !Number.isInteger(variant.stock) || variant.stock < 0)){
+        return { error: "Each product option needs a name, a price above zero, and whole-number stock." };
+    }
+    if (new Set(variants.map((variant) => variant.id)).size !== variants.length
+        || new Set(variants.map((variant) => variant.name.toLowerCase())).size !== variants.length){
+        return { error: "Product option names and IDs must be unique." };
+    }
+    const effectivePrice = variants.length
+        ? Math.min(...variants.map((variant) => variant.price))
+        : price;
+    const effectiveStock = variants.length
+        ? variants.reduce((total, variant) => total + variant.stock, 0)
+        : stock;
+    const saleDiscount = validateSaleDiscount(effectivePrice, saleType, saleValue);
     if (saleDiscount.error){
         return { error: saleDiscount.error };
     }
-    if (!Number.isInteger(stock) || stock < 0){
+    if (!variants.length && (!Number.isInteger(stock) || stock < 0)){
         return { error: "Stock must be a whole number of zero or more." };
     }
     if (uploadedFiles.length + imageUrls.length > 6){
@@ -374,10 +441,11 @@ async function validateProductFields(req, uploadedFiles){
             subcategories,
             subcategory: subcategories[0] || "",
             description,
-            price,
+            price: effectivePrice,
             saleType: saleDiscount.saleType,
             saleValue: saleDiscount.saleValue,
-            stock,
+            stock: effectiveStock,
+            variants,
             images: imageUrls.map((url) => ({ url, alt: name }))
         }
     };

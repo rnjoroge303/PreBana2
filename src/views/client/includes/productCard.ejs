@@ -1,7 +1,7 @@
 <% const productImages = Array.isArray(product.images) ? product.images : []; %>
 <% const categoryNames = (typeof categories !== "undefined" ? Object.fromEntries(categories.map((entry) => [entry.id, entry.name])) : {}); %>
 <div class="category-section">
-    <article class="product" data-product-id="<%= product.id %>" data-category="<%= product.category %>" data-subcategories="<%= (Array.isArray(product.subcategories) ? product.subcategories : (product.subcategory ? [product.subcategory] : [])).join('|') %>" data-stock="<%= Number(product.stock) %>">
+    <article class="product" data-product-id="<%= product.id %>" data-category="<%= product.category %>" data-subcategories="<%= (Array.isArray(product.subcategories) ? product.subcategories : (product.subcategory ? [product.subcategory] : [])).join('|') %>" data-stock="<%= Number(product.stock) %>" data-sale-type="<%= product.saleType || 'none' %>" data-sale-value="<%= Number(product.saleValue || 0) %>">
         <div class="productMedia">
             <% if (productImages.length) { %>
                 <div class="productGallery" data-gallery-images="<%= JSON.stringify(productImages) %>">
@@ -28,6 +28,16 @@
             <p class="productCategory"><%= (Array.isArray(product.subcategories) && product.subcategories.length ? product.subcategories.join(" · ") : (product.subcategory || categoryNames[product.category] || "Beauty")) %></p>
             <h3 class="pname"><%= product.name %></h3>
             <p class="desc"><%= product.description || "Thoughtfully chosen for your everyday routine." %></p>
+            <% if (Array.isArray(product.variants) && product.variants.length) { %>
+                <label class="productVariantField">Choose an option
+                    <select class="productVariantSelect" data-product-variant aria-label="Choose an option for <%= product.name %>">
+                        <option value="">Select an option</option>
+                        <% product.variants.forEach((variant) => { %>
+                            <option value="<%= variant.id %>" data-price="<%= Number(variant.price) %>" data-stock="<%= Number(variant.stock) %>" <%= Number(variant.stock) < 1 ? "disabled" : "" %>><%= variant.name %> · <%= Number(variant.stock) %> available</option>
+                        <% }); %>
+                    </select>
+                </label>
+            <% } %>
             <p class="productStock"><strong><%= Number(product.stock) %></strong> available</p>
             <details class="productReviews" data-review-product="<%= product.id %>">
                 <summary>Reviews</summary>
@@ -54,16 +64,16 @@
                 <% } %>
             </details>
             <div class="productBottom">
-                <p class="pprice">
+                <p class="pprice" data-product-price>
                     <% if (product.saleDiscountAmount > 0) { %>
                         <del class="productOriginalPrice">KSh <%= Number(product.price).toLocaleString("en-KE") %></del>
-                        <strong class="productSalePrice">KSh <%= Number(product.salePrice).toLocaleString("en-KE") %></strong>
+                        <strong class="productSalePrice"><%= Array.isArray(product.variants) && product.variants.length ? "From " : "" %>KSh <%= Number(product.salePrice).toLocaleString("en-KE") %></strong>
                         <span class="productSaleLabel">Save <%= product.saleDiscountPercent %>%</span>
                     <% } else { %>
-                        Ksh <%= Number(product.price).toLocaleString("en-KE") %>
+                        <%= Array.isArray(product.variants) && product.variants.length ? "From " : "" %>KSh <%= Number(product.price).toLocaleString("en-KE") %>
                     <% } %>
                 </p>
-                <button class="addToBag" type="button" data-add-to-bag data-product-name="<%= product.name %>" aria-label="Add <%= product.name %> to bag">
+                <button class="addToBag" type="button" data-add-to-bag data-product-name="<%= product.name %>" aria-label="Add <%= product.name %> to bag" <%= Array.isArray(product.variants) && product.variants.length ? "disabled" : "" %>>
                     <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 7h14l-1.2 13H6.2L5 7Z"></path><path d="M9 9V6a3 3 0 0 1 6 0v3"></path></svg>
                     <span>Add to bag</span>
                 </button>

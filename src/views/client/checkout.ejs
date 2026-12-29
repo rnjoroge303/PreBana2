@@ -217,6 +217,7 @@
         const isAuthenticated = <%= JSON.stringify(typeof isAuthenticated !== "undefined" && isAuthenticated) %>;
         const productById = new Map(catalog.map((product) => [product.id, product]));
         const cartStorageKey = "prebanaCart";
+        const cartItemKey = (item) => `${item.productId}:${item.variantId || ""}`;
         const checkoutForm = document.getElementById("checkoutForm");
         const checkoutItems = document.getElementById("checkoutItems");
         const checkoutError = document.getElementById("checkoutError");
@@ -280,6 +281,30 @@
         let promoCodeApplied = "";
         let promoType = "";
         let promoValue = 0;
+        function getEffectiveProduct(item){
+            const product = productById.get(item.productId);
+            if (!product) return null;
+            const variant = Array.isArray(product.variants)
+                ? product.variants.find((entry) => entry.id === item.variantId)
+                : null;
+            if (Array.isArray(product.variants) && product.variants.length && !variant) return null;
+            if (item.variantId && !variant) return null;
+            const price = Number(variant?.price ?? product.price);
+            const saleDiscountAmount = product.saleType === "percent"
+                ? Math.min(Math.max(0, price - 1), Math.round(price * Number(product.saleValue || 0) / 100))
+                : product.saleType === "fixed"
+                    ? Math.min(Math.max(0, price - 1), Number(product.saleValue || 0))
+                    : Number(variant ? 0 : product.saleDiscountAmount || 0);
+            return {
+                ...product,
+                name: variant ? `${product.name} - ${variant.name}` : product.name,
+                price,
+                stock: Number(variant?.stock ?? product.stock),
+                salePrice: variant ? price - saleDiscountAmount : Number(product.salePrice ?? price),
+                saleDiscountAmount: variant ? saleDiscountAmount : Number(product.saleDiscountAmount || 0),
+                variantName: variant?.name || ""
+            };
+        }
         let checkoutKey = window.sessionStorage.getItem("prebanaCheckoutKey");
         if (!checkoutKey){
             checkoutKey = (window.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`);
@@ -293,7 +318,7 @@
                 : [];
             let availabilityChanged = false;
             cart = validCart.flatMap((item) => {
-                const product = productById.get(item.productId);
+                const product = getEffectiveProduct(item);
                 const stock = Number(product?.stock);
                 if (!product || !Number.isInteger(stock) || stock < 1) {
                     availabilityChanged = true;
@@ -403,7 +428,7 @@
             let itemCount = 0;
 
             cart.forEach((item) => {
-                const product = productById.get(item.productId);
+                const product = getEffectiveProduct(item);
                 if (!product) {
                     return;
                 }
@@ -436,18 +461,19 @@
                 decrementButton.textContent = "−";
                 decrementButton.setAttribute("aria-label", `Decrease ${product.name} quantity`);
                 decrementButton.disabled = item.quantity <= 1;
-                decrementButton.addEventListener("click", () => changeQuantity(item.productId, -1));
+                const key = cartItemKey(item);
+                decrementButton.addEventListener("click", () => changeQuantity(key, -1));
                 incrementButton.className = "checkoutQuantityButton";
                 incrementButton.type = "button";
                 incrementButton.textContent = "+";
                 incrementButton.setAttribute("aria-label", `Increase ${product.name} quantity`);
                 incrementButton.disabled = item.quantity >= Number(product.stock);
-                incrementButton.addEventListener("click", () => changeQuantity(item.productId, 1));
+                incrementButton.addEventListener("click", () => changeQuantity(key, 1));
                 removeButton.className = "checkoutRemoveButton";
                 removeButton.type = "button";
                 removeButton.textContent = "Remove";
                 removeButton.setAttribute("aria-label", `Remove ${product.name} from your bag`);
-                removeButton.addEventListener("click", () => removeCartItem(item.productId));
+                removeButton.addEventListener("click", () => removeCartItem(key));
                 price.textContent = formatPrice(lineTotal);
                 if (lineDiscount > 0) {
                     priceDetails.textContent = `Was ${formatPrice(regularLineTotal)} · save ${formatPrice(lineDiscount)}`;
@@ -488,9 +514,9 @@
             }
         }
 
-        function changeQuantity(productId, change) {
-            const item = cart.find((entry) => entry.productId === productId);
-            const product = productById.get(productId);
+        function changeQuantity(key, change) {
+            const item = cart.find((entry) => cartItemKey(entry) === key);
+            const product = item && getEffectiveProduct(item);
             if (!item || !product) {
                 return;
             }
@@ -503,8 +529,8 @@
             updateCart();
         }
 
-        function removeCartItem(productId) {
-            cart = cart.filter((item) => item.productId !== productId);
+        function removeCartItem(key) {
+            cart = cart.filter((item) => cartItemKey(item) !== key);
             checkoutError.hidden = true;
             updateCart();
         }
@@ -513,7 +539,7 @@
             const code = document.getElementById("promoCode").value.trim();
             const feedback = document.getElementById("promoFeedback");
             const subtotal = cart.reduce((sum, item) => {
-                const product = productById.get(item.productId);
+                const product = getEffectiveProduct(item);
                 return sum + (Number(product?.salePrice ?? product?.price) || 0) * item.quantity;
             }, 0);
             if (!code){ feedback.textContent = "Enter a promo code."; return; }

@@ -3069,3 +3069,192 @@ a {
     background: #fff7dc;
     color: #8d5b16;
 }
+
+#basePriceField[hidden],
+#baseStockField[hidden] {
+    display: none;
+}
+
+.productVariantsField {
+    display: grid;
+    gap: 10px;
+    padding: 14px;
+    border: 1px solid var(--admin-line);
+    border-radius: 6px;
+}
+
+.productVariantsField legend {
+    padding: 0 6px;
+    color: var(--admin-ink);
+    font-size: 0.75rem;
+    font-weight: 700;
+}
+
+.productVariantsField legend span {
+    color: var(--admin-muted);
+    font-size: 0.65rem;
+    font-weight: 500;
+}
+
+.productVariantRow {
+    display: grid;
+    grid-template-columns: minmax(140px, 1.5fr) repeat(2, minmax(100px, 1fr)) 36px;
+    align-items: end;
+    gap: 9px;
+    margin-bottom: 9px;
+}
+
+.productVariantRow:last-child {
+    margin-bottom: 0;
+}
+
+.productVariantRow .removeImageUrl {
+    margin-bottom: 1px;
+}
+
+.productDetails small + small {
+    color: var(--admin-muted);
+}
+
+@media (max-width: 640px) {
+    .productVariantRow {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 36px;
+    }
+
+    .productVariantRow .fieldLabel:first-of-type {
+        grid-column: 1 / -1;
+    }
+
+    .productVariantRow .removeImageUrl {
+        grid-column: 3;
+        grid-row: 2;
+    }
+}
+
+.adminMenuToggle {
+    display: none;
+    width: 38px;
+    height: 38px;
+    flex: 0 0 38px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    border: 1px solid var(--admin-line);
+    border-radius: 6px;
+    background: white;
+    color: var(--admin-ink);
+    cursor: pointer;
+}
+
+.adminMenuToggle span {
+    width: 17px;
+    height: 2px;
+    border-radius: 2px;
+    background: currentColor;
+}
+
+.adminDrawerBackdrop {
+    display: none;
+}
+
+.adminDrawerBackdrop[hidden] {
+    display: none;
+}
+
+@media (max-width: 700px) {
+    body.adminMenuOpen {
+        overflow: hidden;
+    }
+
+    .adminSidebar {
+        z-index: 20;
+        inset: 0 auto 0 0;
+        width: min(300px, 86vw);
+        min-height: 100vh;
+        padding: 18px 14px;
+        overflow-y: auto;
+        border-right: 1px solid #2c4a41;
+        border-bottom: 0;
+        transform: translateX(-105%);
+        transition: transform 200ms ease;
+    }
+
+    .adminMenuOpen .adminSidebar {
+        transform: translateX(0);
+    }
+
+    .adminSidebar .adminBrand {
+        padding: 0 7px 18px;
+    }
+
+    .adminSidebar .adminBrandLogo {
+        width: 64px;
+        height: 64px;
+    }
+
+    .adminSidebar .navCaption {
+        display: block;
+    }
+
+    .adminSidebar .sidebarBottom {
+        display: grid;
+        margin-top: auto;
+    }
+
+    .adminNav {
+        display: grid;
+        flex-direction: column;
+        gap: 4px;
+        overflow: visible;
+    }
+
+    .adminNavLink {
+        min-height: 44px;
+        flex: 0 0 auto;
+        gap: 10px;
+        padding: 0 10px;
+        font-size: 0.8rem;
+    }
+
+    .adminNavLink svg {
+        width: 17px;
+        height: 17px;
+    }
+
+    .adminMain {
+        min-width: 0;
+        margin: 0;
+        padding-top: 0;
+    }
+
+    .adminTopbar {
+        z-index: 8;
+        top: 0;
+        min-height: 58px;
+        gap: 10px;
+        padding: 0 14px;
+    }
+
+    .adminMenuToggle {
+        display: flex;
+    }
+
+    .adminDrawerBackdrop {
+        position: fixed;
+        z-index: 19;
+        inset: 0;
+        display: block;
+        border: 0;
+        background: rgb(25 20 24 / 42%);
+    }
+
+    .adminContent {
+        width: 100%;
+        padding: 17px 12px 28px;
+    }
+
+    .pageHeading {
+        flex-wrap: wrap;
+    }
+}

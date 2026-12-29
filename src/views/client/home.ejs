@@ -28,7 +28,7 @@
                 <img class="brandLogo" src="/uploads/logo/preLogo.jpeg" alt="PreBana Cosmetics">
             </a>
             <div class="sidebarLabel">DISCOVER</div>
-            <nav class="cgs" aria-label="Product categories">
+            <nav class="cgs" id="storeCategoryNav" aria-label="Product categories">
                 <button class="cg" type="button" data-category="all" aria-pressed="true">All products</button>
                 <% (typeof categories !== "undefined" ? categories : []).forEach((category) => { %>
                     <% if (category.subcategories?.length) { %>
@@ -62,6 +62,9 @@
         </div>
         <div class="main">
             <div class="topNav">
+                <button class="mobileCategoryToggle" id="mobileCategoryToggle" type="button" aria-expanded="false" aria-controls="storeCategoryNav" aria-label="Open product categories">
+                    <span></span><span></span><span></span>
+                </button>
                 <label class="searchBox" for="searchProducts">
                     <span class="srOnly">Search products</span>
                     <svg aria-hidden="true" viewBox="0 0 24 24">
@@ -119,6 +122,7 @@
                     </button>
                 </div>
             </div>
+            <button class="categoryDrawerBackdrop" id="categoryDrawerBackdrop" type="button" aria-label="Close product categories" hidden></button>
             <main class="storefront">
                 <section class="hero" aria-labelledby="heroTitle">
                     <div class="heroCopy">
@@ -188,6 +192,9 @@
         const emptyState = document.getElementById("emptyState");
         const cartCount = document.getElementById("cartCount");
         const cartButton = document.getElementById("cartButton");
+        const categoryToggle = document.getElementById("mobileCategoryToggle");
+        const categoryBackdrop = document.getElementById("categoryDrawerBackdrop");
+        const categoryDrawer = document.getElementById("storeCategoryNav");
         const toast = document.getElementById("toast");
         const isAuthenticated = <%= JSON.stringify(isAuthenticated) %>;
         const cartStorageKey = "prebanaCart";
@@ -195,6 +202,7 @@
         let cartItems = [];
         let toastTimer;
         let selectedSubcategory = "";
+        const cartItemKey = (item) => `${item.productId}:${item.variantId || ""}`;
         try {
             const savedCart = JSON.parse(window.localStorage.getItem(cartStorageKey) || "[]");
             cartItems = Array.isArray(savedCart) ? savedCart.filter((item) => item.productId && Number.isInteger(item.quantity) && item.quantity > 0) : [];
@@ -320,11 +328,23 @@
         function reconcileCartWithStock() {
             const products = new Map([...document.querySelectorAll(".product[data-product-id]")].map((product) => [
                 product.dataset.productId,
-                Number(product.dataset.stock)
+                {
+                    stock: Number(product.dataset.stock),
+                    variants: new Map([...product.querySelectorAll("[data-product-variant] option[value]")].map((option) => [
+                        option.value,
+                        Number(option.dataset.stock)
+                    ])),
+                    hasVariants: Boolean(product.querySelector("[data-product-variant]"))
+                }
             ]));
             let cartChanged = false;
             cartItems = cartItems.flatMap((item) => {
-                const stock = products.get(item.productId);
+                const product = products.get(item.productId);
+                if (!product || product.hasVariants && !item.variantId) {
+                    cartChanged = true;
+                    return [];
+                }
+                const stock = item.variantId ? product?.variants.get(item.variantId) : product?.stock;
                 if (!Number.isInteger(stock) || stock < 1) {
                     cartChanged = true;
                     return [];
@@ -380,31 +400,100 @@
             });
         });
 
+        function setCategoryDrawerOpen(open){
+            document.body.classList.toggle("categoryDrawerOpen", open);
+            categoryToggle.setAttribute("aria-expanded", String(open));
+            categoryToggle.setAttribute("aria-label", open ? "Close product categories" : "Open product categories");
+            categoryBackdrop.hidden = !open;
+        }
+        categoryToggle.addEventListener("click", () => {
+            setCategoryDrawerOpen(categoryToggle.getAttribute("aria-expanded") !== "true");
+        });
+        categoryBackdrop.addEventListener("click", () => setCategoryDrawerOpen(false));
+        document.addEventListener("keydown", (event) => {
+            if (event.key === "Escape") setCategoryDrawerOpen(false);
+        });
+        categoryDrawer.addEventListener("click", (event) => {
+            const categoryAction = event.target.closest("[data-category]");
+            if (categoryAction && !categoryAction.matches(".categorySummary")) {
+                setCategoryDrawerOpen(false);
+            }
+        });
+
+        function variantSalePrice(product, price){
+            const value = Number(product.dataset.saleValue) || 0;
+            const discount = product.dataset.saleType === "percent"
+                ? Math.round(price * value / 100)
+                : product.dataset.saleType === "fixed" ? Math.min(value, price - 1) : 0;
+            return Math.max(1, price - discount);
+        }
+        document.querySelectorAll("[data-product-variant]").forEach((select) => {
+            const product = select.closest(".product");
+            const price = product.querySelector("[data-product-price]");
+            const originalPrice = price.cloneNode(true);
+            const addButton = product.querySelector("[data-add-to-bag]");
+            select.addEventListener("change", () => {
+                const option = select.selectedOptions[0];
+                const regularPrice = Number(option.dataset.price);
+                const selected = Boolean(select.value);
+                addButton.disabled = !selected || Number(option.dataset.stock) < 1;
+                if (!selected) {
+                    price.replaceChildren(...Array.from(originalPrice.childNodes, (node) => node.cloneNode(true)));
+                    return;
+                }
+                const salePrice = variantSalePrice(product, regularPrice);
+                price.replaceChildren();
+                if (salePrice < regularPrice) {
+                    const regular = document.createElement("del");
+                    const sale = document.createElement("strong");
+                    regular.className = "productOriginalPrice";
+                    sale.className = "productSalePrice";
+                    regular.textContent = `KSh ${regularPrice.toLocaleString("en-KE")}`;
+                    sale.textContent = `KSh ${salePrice.toLocaleString("en-KE")}`;
+                    price.append(regular, sale);
+                } else {
+                    price.textContent = `KSh ${regularPrice.toLocaleString("en-KE")}`;
+                }
+            });
+        });
+
         document.querySelectorAll("[data-add-to-bag]").forEach((button) => {
             button.addEventListener("click", () => {
                 const productCard = button.closest(".product[data-product-id]");
                 const productId = productCard?.dataset.productId;
+                const variantSelect = productCard?.querySelector("[data-product-variant]");
+                const selectedVariant = variantSelect?.selectedOptions[0];
+                const variantId = variantSelect?.value || "";
+                const productName = variantSelect
+                    ? `${button.dataset.productName} - ${selectedVariant?.textContent.split(" · ")[0] || ""}`
+                    : button.dataset.productName;
                 if (!productId) {
                     showToast("This product could not be added right now.");
                     return;
                 }
-                const availableStock = Number(productCard.dataset.stock);
-                const cartItem = cartItems.find((item) => item.productId === productId);
+                if (variantSelect && !variantId) {
+                    showToast("Choose a product option first.");
+                    return;
+                }
+                const availableStock = Number(selectedVariant?.dataset.stock || productCard.dataset.stock);
+                const cartItem = cartItems.find((item) =>
+                    cartItemKey(item) === cartItemKey({ productId, variantId })
+                );
                 if (!Number.isInteger(availableStock) || availableStock < 1) {
-                    showToast(`${button.dataset.productName} is out of stock.`);
+                    showToast(`${productName} is out of stock.`);
                     return;
                 }
                 if (cartItem && cartItem.quantity >= availableStock) {
-                    showToast(`Only ${availableStock} ${button.dataset.productName} available.`);
+                    showToast(`Only ${availableStock} ${productName} available.`);
                     return;
                 }
                 if (cartItem) {
                     cartItem.quantity += 1;
                 } else {
-                    cartItems.push({ productId, quantity: 1 });
+                    cartItems.push({ productId, ...(variantId ? { variantId } : {}), quantity: 1 });
                 }
                 updateCartCount();
-                showToast(`${button.dataset.productName} added to your bag.`);
+                showToast(`${productName} added to your bag.`);
             });
         });
 

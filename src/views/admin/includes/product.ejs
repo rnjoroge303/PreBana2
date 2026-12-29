@@ -11,7 +11,7 @@
         <input class="formControl" id="newProductName" name="name" required maxlength="80" placeholder="e.g. Rose Glow Serum">
         <div class="formTwoCol">
             <div><label class="fieldLabel" for="newProductCategory">Category <span>*</span></label><select class="formControl" id="newProductCategory" name="category" required><option value="">Choose a category</option><% (typeof categories !== "undefined" ? categories : []).forEach((category) => { %><option value="<%= category.id %>"><%= category.name %></option><% }); %></select></div>
-            <div><label class="fieldLabel" for="newProductPrice">Price (KSh) <span>*</span></label><input class="formControl" id="newProductPrice" name="price" type="number" min="1" step="1" required placeholder="850"></div>
+            <div id="basePriceField"><label class="fieldLabel" for="newProductPrice">Price (KSh) <span>*</span></label><input class="formControl" id="newProductPrice" name="price" type="number" min="1" step="1" required placeholder="850"></div>
         </div>
         <div class="formTwoCol">
             <label class="fieldLabel" for="newProductSaleType">Product sale discount
@@ -25,6 +25,12 @@
                 <input class="formControl" id="newProductSaleValue" name="saleValue" type="number" min="0" step="1" value="0">
             </label>
         </div>
+        <fieldset class="productVariantsField">
+            <legend>Product options <span>Optional</span></legend>
+            <p class="storageNote">Use options for choices such as Body Milk or Cocoa Butter. Each option has its own price and stock.</p>
+            <div id="productVariantRows"></div>
+            <button class="addImageUrl" id="addProductVariant" type="button"><span aria-hidden="true">+</span> Add an option</button>
+        </fieldset>
         <fieldset class="subcategoriesField">
             <legend>Sub-categories <span>Optional</span></legend>
             <div id="newProductSubcategories" class="subcategoryCheckboxes">
@@ -32,8 +38,8 @@
             </div>
         </fieldset>
         <script type="application/json" id="adminCategoryData"><%- JSON.stringify(typeof categories !== "undefined" ? categories : []).replace(/</g, "\\u003c") %></script>
-        <label class="fieldLabel" for="newProductStock">Available stock</label>
-        <input class="formControl" id="newProductStock" name="stock" type="number" min="0" step="1" value="0" required>
+        <div id="baseStockField"><label class="fieldLabel" for="newProductStock">Available stock</label>
+        <input class="formControl" id="newProductStock" name="stock" type="number" min="0" step="1" value="0" required></div>
         <label class="fieldLabel" for="newProductDescription">Description</label>
         <textarea class="formControl formTextarea" id="newProductDescription" name="description" rows="4" maxlength="240" required placeholder="Describe what makes this product special."></textarea>
         <div class="imageUploadSection">
@@ -53,6 +59,41 @@
     </form>
     <script>
         (() => {
+            const variantRows = document.getElementById("productVariantRows");
+            const basePriceField = document.getElementById("basePriceField");
+            const baseStockField = document.getElementById("baseStockField");
+            const basePrice = document.getElementById("newProductPrice");
+            const baseStock = document.getElementById("newProductStock");
+            function syncVariantFields(){
+                const hasVariants = variantRows.children.length > 0;
+                basePrice.required = !hasVariants;
+                baseStock.required = !hasVariants;
+                basePrice.disabled = hasVariants;
+                baseStock.disabled = hasVariants;
+                basePriceField.hidden = hasVariants;
+                baseStockField.hidden = hasVariants;
+            }
+            function addVariant(variant = {}){
+                const row = document.createElement("div");
+                row.className = "productVariantRow";
+                row.innerHTML = '<input type="hidden" name="variantId"><label class="fieldLabel">Option name<input class="formControl" name="variantName" maxlength="80" placeholder="e.g. Cocoa Butter" required></label><label class="fieldLabel">Price (KSh)<input class="formControl" name="variantPrice" type="number" min="1" step="1" required></label><label class="fieldLabel">Stock<input class="formControl" name="variantStock" type="number" min="0" step="1" required value="0"></label><button class="removeImageUrl" type="button" aria-label="Remove option">×</button>';
+                row.querySelector('[name="variantId"]').value = variant.id || "";
+                row.querySelector('[name="variantName"]').value = variant.name || "";
+                row.querySelector('[name="variantPrice"]').value = variant.price ?? "";
+                row.querySelector('[name="variantStock"]').value = variant.stock ?? 0;
+                row.querySelector("button").addEventListener("click", () => {
+                    row.remove();
+                    syncVariantFields();
+                });
+                variantRows.append(row);
+                syncVariantFields();
+            }
+            window.renderProductVariants = (variants = []) => {
+                variantRows.replaceChildren();
+                (Array.isArray(variants) ? variants : []).forEach(addVariant);
+                syncVariantFields();
+            };
+            document.getElementById("addProductVariant").addEventListener("click", () => addVariant());
             const categorySelect = document.getElementById("newProductCategory");
             const container = document.getElementById("newProductSubcategories");
             const categoryData = JSON.parse(document.getElementById("adminCategoryData").textContent || "[]");
